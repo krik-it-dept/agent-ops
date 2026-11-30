@@ -89,14 +89,19 @@ See [development](docs/development-electron.md), [architecture](docs/electron/ar
 [install/update](docs/install-and-update.md).
 
 CI runs the `secret-scan` check on pull requests and pushes to `main`, using the checksum-verified
-Gitleaks 8.30.1 binary with fully redacted output. Only changed commits are scanned, including merge
-commit changes; CI never scans the full history. `.gitleaks.toml` extends the default rules and
-`.gitleaksignore` records only exact known fingerprints with rotation tracking; never allowlist a
-whole file or path. Both are loaded from the PR base or push's previous commit, so a change cannot
-exempt its own secrets. A missing policy uses default rules and no ignores. Inline `gitleaks:allow`
-comments do not bypass the check. Retargeting a PR triggers another scan. A force-push whose previous
-commit is unavailable fails closed; restore that commit's availability before rerunning. A newly
-created branch (zero previous SHA) scans only its tip, with default rules and no ignores.
+Gitleaks 8.30.1 binary. It checks every commit in the event range, even when a later commit removes
+the secret. A merge finding counts when Gitleaks reports it for the same file, rule and line range
+in the diff against every parent. This filters findings inherited from a parent, including `main`
+when you merge it into a pull request. Findings in CI logs show only the commit, file, starting line
+and rule. CI never scans the full history.
+
+`.gitleaks.toml` extends the default rules, and `.gitleaksignore` records only exact known
+fingerprints with rotation tracking. Never allowlist a whole file or path. Both files are loaded
+from the PR base or push's previous commit, so a change cannot exempt its own secrets. A missing
+policy uses default rules and no ignores. Inline `gitleaks:allow` comments and Git attributes do not
+bypass the check. Retargeting a PR triggers another scan. A force-push whose previous commit is
+unavailable fails closed. Restore that commit's availability before rerunning. A newly created
+branch (zero previous SHA) scans only its tip, with default rules and no ignores.
 To roll back this gate, remove the required check first (if one was set), then revert the PR.
 
 ## License
