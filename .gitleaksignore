@@ -1,0 +1,3 @@
+# Add only exact commit:file:rule:line fingerprints, never file/path allowlists.
+# Each entry must have a comment naming its file and:
+# rotation tracked in Data Engineering item 139

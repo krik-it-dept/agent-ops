@@ -88,6 +88,13 @@ See [development](docs/development-electron.md), [architecture](docs/electron/ar
 [IPC](docs/electron/ipc-contract.md), [integration](docs/electron/integration.md) and
 [install/update](docs/install-and-update.md).
 
+CI runs the `secret-scan` check on pull requests and pushes to `main`, using the checksum-verified
+Gitleaks 8.30.1 binary with fully redacted output. Only changed commits are scanned, including merge
+commit changes; CI never scans the full history. `.gitleaks.toml` extends the default rules and
+`.gitleaksignore` records only exact known fingerprints with rotation tracking; never allowlist a
+whole file or path. Inline `gitleaks:allow` comments do not bypass the check. To roll back this gate,
+revert the PR that introduced it.
+
 ## License
 
 Agent Ops is released under the [MIT License](LICENSE).
