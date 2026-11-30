@@ -1,3 +1,10 @@
 # Add only exact commit:file:rule:line fingerprints, never file/path allowlists.
 # Each entry must have a comment naming its file and:
 # rotation tracked in Data Engineering item 139
+
+# session_test.go:15 (generic-api-key); rotation tracked in Data Engineering item 139
+564e4d1396c4bca3976eab79eb9b4e91f1845bb6:session_test.go:generic-api-key:15
+# session_test.go:15 (generic-api-key); rotation tracked in Data Engineering item 139
+cadf5275ed73c3ba4aaed5e2ae01692d1dccced9:session_test.go:generic-api-key:15
+# session_test.go:15 (generic-api-key); rotation tracked in Data Engineering item 139
+6be18688e6af3b97431ed3a39f0abcc7fe0b2d50:session_test.go:generic-api-key:15
