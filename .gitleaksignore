@@ -10,3 +10,5 @@
 cadf5275ed73c3ba4aaed5e2ae01692d1dccced9:session_test.go:generic-api-key:15
 # session_test.go:15 (generic-api-key); rotation tracked in Data Engineering item 139
 6be18688e6af3b97431ed3a39f0abcc7fe0b2d50:session_test.go:generic-api-key:15
+
+e610cf431d057847c5f14d369f119103a0c3f122:secret-scan-canary.txt:generic-api-key:1
