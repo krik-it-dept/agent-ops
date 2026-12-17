@@ -12,5 +12,5 @@ installed-only AGENT_OPS_TASKS user variable current. Agents read that variable 
 the skill contains no fixed machine path. Tests inject the environment writer.
 
 Plan moves are owner-requested from Settings, with a backup, source recheck, no overwrite and
-a report per file. Archive/Unarchive changes settings only. Delete resolves a key/revision in main
+a report per file. Delete resolves a key/revision in main
 and uses the Recycle Bin; it never accepts an arbitrary renderer path.

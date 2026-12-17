@@ -4,8 +4,15 @@
 // file that cannot be read, or one from a newer release, is kept and settings
 // become read-only until the next start.
 
+import type { TaskListSource } from '../../../shared/contracts';
+import { parseTaskListSources } from '../plans/repo-task-lists';
 import path from 'node:path';
-import { isDirectory } from '../../lib/safe-io/paths';
+import {
+  CARD_VIEWS,
+  isViewLayout,
+  type CardView,
+} from '../../../shared/contracts/dto';
+import { cleanPath, isDirectory } from '../../lib/safe-io/paths';
 import {
   Mutex,
   errnoCode,
@@ -22,7 +29,9 @@ import {
   defaultConfig,
   parseConfig,
   serializeConfig,
+  validAgentDataDir,
   validTextSize,
+  validThreshold,
   validTheme,
   validateConfig,
   type AppConfig,
@@ -160,19 +169,20 @@ export interface SettingsPatch {
   theme?: Theme;
   textSize?: TextSize;
   shortcuts?: boolean;
-  autoArchiveDone?: boolean;
   claudeHooks?: boolean;
+  agentDataDir?: string;
+  readiness?: Partial<AppConfig['readiness']>;
 }
 
 const BOOLEAN_FIELDS = [
   'notifications',
   'setupComplete',
   'shortcuts',
-  'autoArchiveDone',
   'claudeHooks',
 ] as const;
 
 export interface SettingsStoreOptions {
+  defaultTaskLists?: TaskListSource[];
   dataDir: string;
   now?: () => Date;
   legacy?: LegacyPaths;
@@ -208,6 +218,13 @@ export class SettingsStore {
         this.opts.io,
       );
       this.current = result.config;
+      if (
+        this.current.readOnlyTaskSources === undefined &&
+        this.opts.defaultTaskLists?.length
+      )
+        this.current.readOnlyTaskSources = this.opts.defaultTaskLists.map(
+          (entry) => ({ ...entry }),
+        );
       this.warningText = result.warning;
       this.readOnlyText = result.readOnly;
       return { ...result, config: cloneConfig(result.config) };
@@ -272,6 +289,10 @@ export class SettingsStore {
         if (
           key !== 'theme' &&
           key !== 'textSize' &&
+          key !== 'agentDataDir' &&
+          key !== 'readiness' &&
+          key !== 'viewLayout' &&
+          key !== 'readOnlyTaskSources' &&
           !(BOOLEAN_FIELDS as readonly string[]).includes(key)
         )
           throw new OwnerError('INVALID_REQUEST', 'Invalid settings request.');
@@ -297,6 +318,60 @@ export class SettingsStore {
           'INVALID_REQUEST',
           'Text size must be small, default, large or larger.',
         );
+      }
+      if (body.agentDataDir !== undefined) {
+        if (!validAgentDataDir(body.agentDataDir))
+          throw new OwnerError(
+            'INVALID_REQUEST',
+            'The Agent data folder must be a full folder path on this computer.',
+          );
+        draft.agentDataDir = body.agentDataDir.trim()
+          ? cleanPath(body.agentDataDir.trim())
+          : '';
+      }
+      if (body.readOnlyTaskSources !== undefined) {
+        const sources = parseTaskListSources(body.readOnlyTaskSources);
+        if (!sources)
+          throw new OwnerError(
+            'INVALID_REQUEST',
+            'Use unique full local paths to Task list.md, each with a label.',
+          );
+        draft.readOnlyTaskSources = sources;
+      }
+      if (body.viewLayout !== undefined) {
+        const preference = body.viewLayout as Record<string, unknown> | null;
+        if (
+          !preference ||
+          typeof preference !== 'object' ||
+          !(CARD_VIEWS as readonly unknown[]).includes(preference.view) ||
+          !isViewLayout(preference.layout)
+        )
+          throw new OwnerError(
+            'INVALID_REQUEST',
+            'Choose Cards or Table for a view.',
+          );
+        draft.viewLayouts[preference.view as CardView] = preference.layout;
+      }
+      if (body.readiness !== undefined) {
+        const r = body.readiness;
+        if (typeof r !== 'object' || r === null || Array.isArray(r))
+          throw new OwnerError('INVALID_REQUEST', 'Invalid settings request.');
+        const next = { ...draft.readiness };
+        for (const [key, value] of Object.entries(r)) {
+          if (!Object.hasOwn(next, key))
+            throw new OwnerError(
+              'INVALID_REQUEST',
+              'Invalid settings request.',
+            );
+          const k = key as keyof AppConfig['readiness'];
+          if (!validThreshold(k, value))
+            throw new OwnerError(
+              'INVALID_REQUEST',
+              'Each readiness threshold must be a whole number from 0 to 100.',
+            );
+          next[k] = value;
+        }
+        draft.readiness = next;
       }
       for (const key of BOOLEAN_FIELDS)
         if (typeof body[key] === 'boolean') draft[key] = body[key];

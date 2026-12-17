@@ -5,7 +5,7 @@
 //   1. Package contents: app.asar holds only out/, package.json and the runtime
 //      packages (electron-updater and its dependencies); resources hold the
 //      skill, the legacy stubs and app-update.yml for the public GitHub feed.
-//   2. The app starts with AGENT_OPS_DATA_DIR set to a temporary folder, shows
+//   2. The app starts with AGENT_OPS_DATA_DIR set to a temporary folder, opens
 //      the ledger and reports the packaged version and that data folder.
 // Usage: node scripts/release/smoke-packaged.mjs [path to win-unpacked] [--dir]
 // --dir checks an unpacked-only build, which has no installer update metadata.
@@ -99,10 +99,12 @@ try {
   const page = await app.firstWindow();
   await page.getByRole('dialog', { name: 'Agent Ops setup' }).waitFor({ timeout: 30_000 });
   check(true, 'first-run setup opens');
-  check(await page.evaluate(async () => {
+  // An accented plan name proves the bundled Geist covers Vietnamese glyphs.
+  const accentedPlanName = 'Kế hoạch cũ';
+  check(await page.evaluate(async (name) => {
     await document.fonts.ready;
-    return document.fonts.check('13px Geist', 'Cải thiện tìm kiếm');
-  }), 'bundled Geist font loads with strict CSP');
+    return document.fonts.check('13px Geist', name);
+  }, accentedPlanName), 'bundled Geist font loads with strict CSP');
   const result = await page.evaluate(() => window.agentOps.app.getInfo({}));
   if (!result.ok) throw new Error(result.error.message);
   const info = result.value;
@@ -113,11 +115,12 @@ try {
   check(info.sampleModeAllowed === false, 'packaged sample mode is disabled despite the flag');
   await page.getByRole('button', { name: 'Set up later', exact: true }).click();
   await page.getByRole('alertdialog', { name: 'Skip setup?' }).getByRole('button', { name: 'Skip', exact: true }).click();
-  await page.getByRole('heading', { name: 'Summary', exact: true }).waitFor();
-  check(true, 'the real ledger opens after setup');
+  // Today is the home view at `/` (see viewTitle in src/renderer/routes.ts).
+  await page.getByRole('heading', { name: 'Today', exact: true }).waitFor();
+  check(true, 'the real ledger opens on Today after setup');
   await app.evaluate(({ BrowserWindow }) => {
     const window = BrowserWindow.getAllWindows()[0];
-    return window.loadURL(window.webContents.getURL().split('#')[0] + '#/?fixture=demo');
+    return window.loadURL(window.webContents.getURL().split('#')[0] + '#/summary?fixture=demo');
   });
   await page.getByRole('heading', { name: 'Summary', exact: true }).waitFor();
   check(await page.getByText('Sample workspace', { exact: true }).count() === 0, 'sample URL cannot replace packaged data');

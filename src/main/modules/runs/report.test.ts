@@ -118,7 +118,7 @@ describe('report command', () => {
       '--event',
       'progress',
       '--result',
-      'Đã viết xong phần đọc',
+      'Finished the reader',
     );
     expect(progress).toEqual({ code: 0, stdout: 'ok\n', stderr: '' });
     const done = await report(
@@ -554,7 +554,7 @@ describe('report command', () => {
         '--event',
         end,
         '--result',
-        'Lý do',
+        'Reason',
       );
       expect(finish.code).toBe(0);
       for (const event of ['progress', 'done']) {
@@ -619,7 +619,13 @@ describe('report command', () => {
         ),
       ),
     );
-    expect(outs.map((o) => o.code)).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(
+      outs.map((o) => o.code),
+      outs
+        .map((o) => o.stderr)
+        .filter(Boolean)
+        .join('\n'),
+    ).toEqual([0, 0, 0, 0, 0, 0]);
     const recs = await records(s, id);
     expect(recs).toHaveLength(7);
     expect(new Set(recs.map((r) => r.result)).size).toBe(7);

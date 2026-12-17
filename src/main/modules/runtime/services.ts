@@ -32,10 +32,25 @@ import {
   SESSIONS_DIR_NAME,
   syncClaudeHooks,
 } from '../sessions';
+import { OrcaService, type OrcaRunner } from '../orca';
+import { MistakeLog } from '../mistakes';
+import { agentSkillsFolder, CatalogService } from '../catalog';
+import { frontMatter } from '../catalog/scan';
+import type { GitRunner } from '../plans/git';
+import { McpService, type ToolsRunner } from '../mcp';
+import { BackupService, type GhRunner } from '../backup';
+import { botsDir } from '../catalog/paths';
+import { ScorecardService } from '../scorecard';
+import {
+  planInputs,
+  SuggestionError,
+  SuggestionsService,
+} from '../suggestions';
 
 export interface RuntimeOptions {
   dataDir: string;
   profileDir: string;
+  defaultTaskLists?: CoreOptions['defaultTaskLists'];
   version: string;
   worker: WorkerFactory;
   collector?: Collector;
@@ -69,6 +84,35 @@ export interface RuntimeOptions {
    * reportCommand); dev, test and smoke never touch real AI client settings.
    */
   claudeHooks?: { homeDir: string; roamingAppData: string };
+  /**
+   * Where bot folders are read (home folder holding .orca/bots) and how orca.exe
+   * is called. Without it, bots are read from profileDir and Orca is not called.
+   */
+  orca?: { homeDir: string; runner: OrcaRunner | null };
+  /**
+   * The opt-in Orca check of the MCP servers section (`orca bot tools`, which
+   * starts every server a bot has). Without it the check is off. Config files
+   * are read from the same folders as the catalog.
+   */
+  mcp?: { runner: ToolsRunner | null };
+  mcpChanged?: (event: { checking: boolean }) => void;
+  botsChanged?: (event: { checkedAt: string }) => void;
+  mistakesChanged?: (event: { at: string }) => void;
+  /**
+   * Where the Rules & skills catalog reads (home folder and %APPDATA%) and how
+   * git is called. Without it, rules and skills are read from profileDir, no
+   * agent-skills folder is looked at and git is not called.
+   */
+  catalog?: { homeDir: string; roamingAppData: string; git: GitRunner | null };
+  /**
+   * How the daily backup calls git and gh, and whether it runs once a day.
+   * Without it, Settings > Backup says backup is off and nothing is copied,
+   * committed or pushed. Bot folders are read from the catalog's home folder.
+   */
+  backup?: { git: GitRunner; gh: GhRunner; daily: boolean };
+  backupChanged?: (event: { running: boolean }) => void;
+  /** The clipboard for "Copy message for bot"; without it copying is refused. */
+  clipboard?: { writeText(text: string): void };
 }
 
 /** Composition adapters only: no duplicate settings, activity or platform business logic. */
@@ -78,6 +122,9 @@ export function createRuntime(options: RuntimeOptions) {
     dataDir: options.dataDir,
     profileDir: options.profileDir,
     version: options.version,
+    ...(options.defaultTaskLists
+      ? { defaultTaskLists: options.defaultTaskLists }
+      : {}),
     ledger: () => ledger,
     changed: () => ledger.invalidate(),
     ...(options.settingsChanged
@@ -123,6 +170,93 @@ export function createRuntime(options: RuntimeOptions) {
         path: p.path,
       })),
   });
+  const orca = new OrcaService({
+    dataDir: options.dataDir,
+    homeDir: options.orca?.homeDir ?? options.profileDir,
+    runner: options.orca?.runner ?? null,
+    sessions: async () =>
+      (await readSessions(sessionsDir, new Date())).sessions,
+    changed: (event) => options.botsChanged?.(event),
+    ...(options.log ? { log: options.log } : {}),
+  });
+  const mistakes = new MistakeLog({
+    dataDir: options.dataDir,
+    agentDataDir: () => core.store.get().agentDataDir,
+    changed: (event) => options.mistakesChanged?.(event),
+    ...(options.log ? { log: options.log } : {}),
+  });
+  const homes = async () =>
+    options.catalog
+      ? {
+          homeDir: options.catalog.homeDir,
+          roamingAppData: options.catalog.roamingAppData,
+          agentSkillsDir: agentSkillsFolder(
+            core.store.get().tasksDir,
+            process.env,
+            options.catalog.homeDir,
+          ),
+        }
+      : {
+          homeDir: options.profileDir,
+          roamingAppData: join(options.profileDir, 'AppData', 'Roaming'),
+          agentSkillsDir: '',
+        };
+  const catalog = new CatalogService({
+    homes,
+    git: options.catalog?.git ?? null,
+    shipped: { 'task-plan': frontMatter(skill).version },
+    ...(options.log ? { log: options.log } : {}),
+  });
+  const mcp: McpService = new McpService({
+    dataDir: options.dataDir,
+    runner: options.mcp?.runner ?? null,
+    homes,
+    workspaces: async () => (await configuration()).projects.map((p) => p.path),
+    bots: () => orca.list(),
+    changed: () => options.mcpChanged?.({ checking: mcp.checkingBot() !== '' }),
+    ...(options.log ? { log: options.log } : {}),
+  });
+  const backup = new BackupService({
+    dataDir: options.dataDir,
+    agentSkillsDir: () => core.store.get().agentDataDir,
+    botsDir: () =>
+      botsDir({
+        homeDir: options.catalog?.homeDir ?? options.profileDir,
+        roamingAppData: '',
+        agentSkillsDir: '',
+      }),
+    git: options.backup?.git ?? null,
+    gh: options.backup?.gh ?? null,
+    daily: options.backup?.daily ?? false,
+    changed: (event) => options.backupChanged?.(event),
+    ...(options.log ? { log: options.log } : {}),
+  });
+  const scorecard = new ScorecardService({
+    dataDir: options.dataDir,
+    agentDataDir: () => core.store.get().agentDataDir,
+    thresholds: () => core.store.get().readiness,
+    homeDir: options.orca?.homeDir ?? options.profileDir,
+    catalog: async () => (await catalog.list()).items,
+    ...(options.clipboard ? { clipboard: options.clipboard } : {}),
+    changed: (event) => options.mistakesChanged?.(event),
+  });
+  const suggestions = new SuggestionsService({
+    dataDir: options.dataDir,
+    plans: async () => planInputs(ledger.getState().state.plans),
+    skills: async () =>
+      (await catalog.list()).items.filter((i) => i.kind === 'skill'),
+    proofs: async () => (await mistakes.list()).proofs,
+    ...(options.log ? { log: options.log } : {}),
+  });
+  const suggestionFault = async <T>(run: () => Promise<T>): Promise<T> => {
+    try {
+      return await run();
+    } catch (e) {
+      if (e instanceof SuggestionError)
+        throw new ServiceFault('INVALID_REQUEST', e.message);
+      throw e;
+    }
+  };
   const skillsResponse = async () => ({
     ...(await skills.listTargets()),
     suggestions: await skills.suggestTargets(),
@@ -175,6 +309,60 @@ export function createRuntime(options: RuntimeOptions) {
     }),
     'app:get-instance': () => ({ pid: process.pid, version: options.version }),
     'sessions:list': () => readSessions(sessionsDir, new Date()),
+    'bots:list': () => orca.list(),
+    'bots:get': async ({ id }) => {
+      const detail = await orca.get(id);
+      if (!detail)
+        throw new ServiceFault(
+          'NOT_FOUND',
+          'This bot is not in Orca or in the bot folders.',
+        );
+      return detail;
+    },
+    'bots:refresh': async () => {
+      await orca.refresh();
+      return orca.list();
+    },
+    'mistakes:list': () => mistakes.list(),
+    'mistakes:log': (request) => mistakes.log(request),
+    'mistakes:triage': (request) => mistakes.triage(request),
+    'mistakes:withdraw': (request) => mistakes.withdraw(request),
+    'catalog:list': () => catalog.list(),
+    'catalog:refresh': () => catalog.list(true),
+    'catalog:get': async ({ id }) => {
+      const content = await catalog.content(id);
+      if (!content)
+        throw new ServiceFault(
+          'NOT_FOUND',
+          'This rule or skill is no longer where it was.',
+        );
+      return content;
+    },
+    'mcp:list': () => mcp.list(),
+    'mcp:check': ({ id }) => {
+      mcp.check(id);
+      return mcp.list();
+    },
+    'suggestions:list': () => suggestions.list(),
+    'suggestions:dismiss': (request) =>
+      suggestionFault(() => suggestions.dismiss(request)),
+    'suggestions:restore': (request) =>
+      suggestionFault(() => suggestions.restore(request)),
+    'suggestions:make': (request) =>
+      suggestionFault(() => suggestions.make(request)),
+    'backup:get': () => backup.status(),
+    'backup:run': async () => {
+      const reason = backup.reason();
+      if (reason) throw new ServiceFault('UNAVAILABLE', reason);
+      // The run goes on in the background; backup:changed says when it ends.
+      void backup
+        .run('manual')
+        .catch((e: unknown) => options.log?.('Backup', e));
+      return backup.status();
+    },
+    'scorecard:get': ({ week }) => scorecard.get(week),
+    'scorecard:approve-fix': (request) => scorecard.approveFix(request),
+    'scorecard:copy-message': ({ id }) => scorecard.copyMessage(id),
     ...core.handlers(),
     ...(options.updater ? updateHandlers(options.updater) : {}),
     ...(typeof options.handlers === 'function'
@@ -224,6 +412,19 @@ export function createRuntime(options: RuntimeOptions) {
       'updates:check',
       'updates:apply',
       'sessions:list',
+      'bots:list',
+      'bots:get',
+      'bots:refresh',
+      'mistakes:list',
+      'catalog:list',
+      'catalog:refresh',
+      'catalog:get',
+      'mcp:list',
+      'mcp:check',
+      'backup:get',
+      'scorecard:get',
+      'scorecard:copy-message',
+      'suggestions:list',
     ].includes(channel);
     Object.assign(guarded, {
       [channel]: (request: Request<C>) =>
@@ -234,6 +435,7 @@ export function createRuntime(options: RuntimeOptions) {
   const unsubscribeUpdate = options.updater?.onState((state) => {
     if (state.phase === 'error') {
       gate.reopen();
+      backup.resume();
       ledger.resumeAfterInstallFailure();
     }
     options.updateChanged?.(state);
@@ -255,6 +457,13 @@ export function createRuntime(options: RuntimeOptions) {
     ledger,
     skills,
     core,
+    orca,
+    mistakes,
+    catalog,
+    mcp,
+    backup,
+    scorecard,
+    suggestions,
     handlers: guarded,
     initialize,
     start: async () => {
@@ -271,20 +480,30 @@ export function createRuntime(options: RuntimeOptions) {
         options.log?.('Old session records could not be removed', e);
       }
       await ledger.start();
+      await orca.start();
+      mistakes.start();
+      backup.start();
       await options.updater?.start();
     },
     prepareForInstall: async () => {
       await gate.drain();
+      // backup:run returns before its run ends, so the gate does not cover it.
+      await backup.pause();
       await ledger.suspend();
     },
     afterInstallFailed: () => {
       gate.reopen();
+      backup.resume();
       ledger.resumeAfterInstallFailure();
     },
     stop: async () => {
       options.updater?.stop();
       unsubscribeUpdate?.();
       await gate.drain();
+      await mcp.stop();
+      await backup.stop();
+      await orca.stop();
+      mistakes.stop();
       await ledger.stop();
     },
   };

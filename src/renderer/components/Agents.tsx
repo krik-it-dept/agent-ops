@@ -1,4 +1,5 @@
 import { Fragment } from 'react';
+import { Chevron } from './ui';
 import type { Plan, Step } from '../../shared/contracts';
 import { agentName, execution, participation } from '../agents';
 import claude from '../assets/icon-claude.svg';
@@ -107,7 +108,7 @@ export function AgentChain({
       )}
       {coordinator && executors.length > 0 && (
         <span className="muted agent-arrow" aria-hidden="true">
-          →
+          <Chevron dir="right" />
         </span>
       )}
       {executors.length > 0 && (

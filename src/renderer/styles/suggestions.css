@@ -1,0 +1,241 @@
+/* Suggestions: repeated work that could become a skill. It reuses the flat
+   stats, cards, pills and banners of polish.css; only its own layout lives
+   here. Loads after polish.css. */
+
+.suggestions-view {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+.suggestion-stats {
+  margin: 0;
+}
+.suggestion-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.suggestion-card {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+}
+.suggestion-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.suggestion-heading h3 {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+}
+.suggestion-heading h3::first-letter {
+  text-transform: uppercase;
+}
+.suggestion-count {
+  background: var(--info-bg);
+  color: var(--info);
+}
+.suggestion-drafted {
+  background: var(--success-bg);
+  color: var(--success);
+}
+.suggestion-text {
+  margin: 0;
+  color: var(--muted-fg);
+  font-size: var(--text-sm);
+}
+
+.suggestion-sources {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--border);
+}
+.suggestion-sources li {
+  display: grid;
+  grid-template-columns: minmax(48px, max-content) minmax(0, 1fr) max-content;
+  align-items: baseline;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-sm);
+}
+.suggestion-ref {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--muted-fg);
+  white-space: nowrap;
+}
+.suggestion-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.suggestion-sources small {
+  white-space: nowrap;
+}
+
+.suggestion-toggle {
+  justify-self: start;
+  padding: 0;
+  font-size: var(--text-sm);
+}
+.suggestion-details {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  background: var(--muted);
+  font-size: var(--text-sm);
+}
+.suggestion-details > div {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: 8px;
+}
+.suggestion-details dt {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--muted-fg);
+}
+.suggestion-details dd,
+.suggestion-details p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.suggestion-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+.suggestion-actions label {
+  display: grid;
+  flex: 1 1 200px;
+  gap: 4px;
+  color: var(--muted-fg);
+  font-size: var(--text-xs);
+}
+.suggestion-actions input {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+.suggestion-actions input[aria-invalid='true'] {
+  border-color: var(--danger-border);
+}
+.suggestion-name-error {
+  margin: 0;
+  font-size: var(--text-xs);
+}
+
+/* The Make a skill result: a card inside the view, not a page-wide strip. */
+.banner.suggestion-made {
+  align-items: flex-start;
+  gap: 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--success-border);
+  border-radius: var(--r-md);
+  font-size: var(--text-sm);
+}
+.banner.suggestion-made.warning-banner {
+  border-color: var(--warning-border);
+}
+.banner.suggestion-made > .suggestion-made-body {
+  display: grid;
+  flex: 1 1 360px;
+  gap: 6px;
+  min-width: 0;
+  color: var(--fg);
+}
+.suggestion-made-body .path {
+  overflow-wrap: anywhere;
+}
+.suggestion-made-body textarea {
+  width: 100%;
+  min-height: 84px;
+  resize: vertical;
+  font-size: var(--text-sm);
+}
+.suggestion-made-body p {
+  margin: 0;
+}
+.suggestion-made-note {
+  font-size: var(--text-xs);
+}
+.banner.suggestion-made > .suggestion-made-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.suggestion-folder {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+.suggestion-folder .link-button {
+  padding: 0;
+}
+.suggestion-dismissed > summary {
+  cursor: pointer;
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+.suggestion-dismissed ul {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.suggestion-dismissed li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--card);
+  font-size: var(--text-sm);
+}
+.suggestion-dismissed li > span {
+  flex: 1 1 auto;
+}
+.suggestion-dismissed .link-button {
+  padding: 0;
+}
+
+/* Variants: longer forms of the topic, as sub-lines under it. */
+.suggestion-variants {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0 0 0 12px;
+  border-left: 2px solid var(--border);
+  list-style: none;
+  font-size: var(--text-sm);
+}
+.suggestion-variants li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+.suggestion-variant-topic {
+  font-weight: 500;
+}

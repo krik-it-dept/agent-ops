@@ -37,6 +37,7 @@ import {
   SourceLabel,
   Warning,
   planRoute,
+  Chevron,
 } from '../components/ui';
 import type { Navigation } from '../preferences';
 import type { Plan, Step } from '../../shared/contracts';
@@ -203,7 +204,7 @@ export function PlanPage({
     return (
       <Empty title="Plan unavailable">
         <p>This plan is no longer in the ledger.</p>
-        <Link to="/">Summary</Link>
+        <Link to="/summary">Summary</Link>
       </Empty>
     );
   const openQuestions = plan.questions.filter((q) => q.open);
@@ -295,7 +296,10 @@ export function PlanPage({
   const titleRow = (
     <header className="plan-header">
       <div className="row">
-        <Link to="/">← Summary</Link>
+        <Link className="back-link" to="/summary">
+          <Chevron dir="left" />
+          Summary
+        </Link>
         {/* The workspace is in the sidebar; it is kept as the title's tooltip. */}
         <h1 title={placeLabel(plan)}>{plan.name}</h1>
         <button
@@ -327,15 +331,17 @@ export function PlanPage({
         />
         <SourceLabel plan={plan} />
         <PlanActions plan={plan} afterDelete={() => navigate('/')}>
-          <button
-            onClick={() => {
-              void client.shell
-                .openFolder({ target: 'plan', key: planKey(plan) })
-                .catch(report);
-            }}
-          >
-            Open plan folder
-          </button>
+          {plan.source !== 'repo-task-list' && (
+            <button
+              onClick={() => {
+                void client.shell
+                  .openFolder({ target: 'plan', key: planKey(plan) })
+                  .catch(report);
+              }}
+            >
+              Open plan folder
+            </button>
+          )}
           <button
             onClick={() => {
               void copyLink();
@@ -506,11 +512,11 @@ export function PlanPage({
                           }[milestoneState(m)]
                         }
                       />
-                      <code>{m.id}</code>
+                      {plan.source !== 'repo-task-list' && <code>{m.id}</code>}
                       <strong>{m.title}</strong>
                       <Progress
                         {...milestoneProgress(m)}
-                        label={`Milestone progress for ${m.id}`}
+                        label={`Milestone progress for ${plan.source === 'repo-task-list' ? m.title : m.id}`}
                       />
                     </summary>
                     {m.summary && (

@@ -7,7 +7,8 @@ next steps, milestones and progress. Refresh reads files; it does not call an AI
 - **Skills** give your AI tools a shared plan format.
 - **Tasks** is the folder where those tools keep plans, grouped by workspace.
 
-Use Overview, List, Needs attention and Archive to find work. Search with Ctrl+K, refresh with
+Use Today, Summary, List, Board, Timeline, and Needs attention to find work.
+Switch between Cards and Table in supported views. Each view remembers its layout. Search with Ctrl+K, refresh with
 F5 and open Settings with Ctrl+,. Plan pages show recorded stages, questions, decisions and recent
 changes. Light/dark appearance, private stars, recent plans and open tabs survive launches.
 
@@ -16,7 +17,7 @@ choose a Plan state through its icon or drag a card between Board columns. Mark 
 available in the card menu (`⋯`) and on the plan page. It keeps a backup, refuses if the file changed
 since you looked at it, and offers Undo for 2 minutes. Checklist task statuses stay unchanged.
 Pin Board cards without changing state; reorder or pin open Plan tabs from their menu or by dragging.
-Drag Plan cards in the sidebar to reorder them within their workspace, and drag the sidebar edge to resize it. Summary puts task links and agent workload first, with bounded Current work and Recent activity panels and Show more controls; Plan pages keep Goal and Next compact at the top while Waiting for owner / Blocked notes and open questions live in Questions. Archive/Unarchive changes app settings.
+Drag Plan cards in the sidebar to reorder them within their workspace, and drag the sidebar edge to resize it. Summary puts task links and agent workload first, with bounded Current work and Recent activity panels and Show more controls; Plan pages keep Goal and Next compact at the top while Waiting for owner / Blocked notes and open questions live in Questions.
 Delete asks for confirmation and moves the file to the Windows Recycle Bin. Closing the window
 hides it in the notification area; choose Quit there to exit.
 
@@ -36,6 +37,17 @@ Setup walks through Welcome, Workspace, Skills and Tasks. Skills are optional an
 when chosen. Settings > Tasks can move older workspace plans into the chosen folder, with backups,
 no overwrites and a report for every file. The app keeps `AGENT_OPS_TASKS` and `tasks-dir.txt`
 current so AI tools find that folder without a fixed path in the skill.
+
+Settings > Tasks also manages read-only repository task lists: a label and the
+full path of a repository's `Task list.md`. The list starts empty; add each
+repository you want to follow. Each `## ` heading becomes a milestone;
+its bullets become steps (✅ done, ⚠️ partly done, ❌ blocked, ⏸️ waiting, an
+unmarked top-level bullet not started). The newest section, the first in the
+file, sets the list's state, and only its steps appear in List; the plan page
+shows the whole file. The files stay in their repositories and are only read
+(4 MiB cap, no links on the path); Agent Ops offers no state change, Mark as
+Done or Delete for them. Settings names why a list is not shown: Not found,
+Too large, a link on the path, or Cannot be read.
 
 ## Agents and their work
 
@@ -59,6 +71,25 @@ settings (the user's `~/.claude/settings.json` and each Orca profile's), with a 
 `%LOCALAPPDATA%/AgentOps/sessions`, save a note automatically when cleared or compacted without one, and
 get the newest note plus the workspace's open plans when the next session starts. The Sessions view shows
 these records; Settings > Sessions turns the hooks off and removes them. Other hooks stay unchanged.
+
+## Bots, mistakes and the weekly review
+
+When Orca is installed, **Bots** shows one card per Orca bot with its open items, live sessions
+and newest journal line; Agent Ops calls Orca only with fixed read commands and caches the last
+answer so the view works while Orca is closed. **Mistakes** lists the mistakes agents log with
+`agent-ops.exe --mistake` (and proofs logged with `--proof`), grouped by cause, with recurring
+mistakes flagged. **Scorecard** compares each bot's week with the last one and shows a readiness
+badge; **Suggestions** lists repeated work that no skill covers yet. **Rules & skills** is a
+read-only catalog of every rule, skill and MCP server agents can load. Settings > Backup can copy
+bot memory into a private git repository you choose. The logs live in the Agent data folder set in
+Settings > General.
+
+## Orca plugin
+
+[`orca-plugin/`](orca-plugin/README.md) is an optional, read-only Agent Ops panel for Orca: bots
+that need you or are stuck, recent mistakes and items closed without proof, the newest plans and repository task lists, and
+which tools agents use. It reads the same `config.json` and logs as the app and changes nothing
+outside its own plugin storage. See its README to develop or load it.
 
 ## Development
 

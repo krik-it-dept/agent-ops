@@ -13,7 +13,6 @@ export interface RequestMap {
   'workspaces:remove': { id: D.ProjectId };
   'tasks:move-legacy': { keys?: D.PlanKey[] };
   'tasks:move-all': { from: string };
-  'plans:archive': { key: D.PlanKey; archived: boolean };
   'plans:recycle': { key: D.PlanKey; revision: D.Revision; confirm: true };
   'plans:mark-done': { key: D.PlanKey; revision: D.Revision };
   'plans:set-status': {
@@ -48,6 +47,27 @@ export interface RequestMap {
   'updates:apply': { version: string };
   'updates:skip': { version: string };
   'sessions:list': D.Empty;
+  'bots:list': D.Empty;
+  'bots:get': { id: string };
+  'bots:refresh': D.Empty;
+  'mistakes:list': D.Empty;
+  'mistakes:log': D.MistakeLogRequest;
+  'mistakes:triage': D.MistakeTriageRequest;
+  'mistakes:withdraw': { id: string; note?: string };
+  'catalog:list': D.Empty;
+  'catalog:refresh': D.Empty;
+  'catalog:get': { id: string };
+  'mcp:list': D.Empty;
+  'mcp:check': { id: string };
+  'backup:get': D.Empty;
+  'backup:run': D.Empty;
+  'scorecard:get': { week?: string };
+  'scorecard:approve-fix': D.ApproveFixRequest;
+  'scorecard:copy-message': { id: string };
+  'suggestions:list': D.Empty;
+  'suggestions:dismiss': { key: string };
+  'suggestions:restore': { key: string };
+  'suggestions:make': D.SuggestionMakeRequest;
 }
 export interface ResponseMap {
   'app:renderer-ready': { ready: true };
@@ -66,7 +86,6 @@ export interface ResponseMap {
   'workspaces:remove': D.Settings;
   'tasks:move-legacy': D.MoveResponse;
   'tasks:move-all': D.MoveResponse;
-  'plans:archive': D.Settings;
   'plans:recycle': { recycled: true };
   'plans:mark-done': D.MarkDoneResponse;
   'plans:set-status': D.MarkDoneResponse;
@@ -97,6 +116,27 @@ export interface ResponseMap {
   'updates:apply': D.UpdateState;
   'updates:skip': D.UpdateState;
   'sessions:list': D.SessionsResponse;
+  'bots:list': D.BotsResponse;
+  'bots:get': D.BotDetail;
+  'bots:refresh': D.BotsResponse;
+  'mistakes:list': D.MistakesResponse;
+  'mistakes:log': D.MistakeLogResult;
+  'mistakes:triage': { id: string };
+  'mistakes:withdraw': { id: string };
+  'catalog:list': D.CatalogResponse;
+  'catalog:refresh': D.CatalogResponse;
+  'catalog:get': D.CatalogContent;
+  'mcp:list': D.McpResponse;
+  'mcp:check': D.McpResponse;
+  'backup:get': D.BackupStatus;
+  'backup:run': D.BackupStatus;
+  'scorecard:get': D.ScorecardResponse;
+  'scorecard:approve-fix': D.ScorecardFix;
+  'scorecard:copy-message': { copied: true };
+  'suggestions:list': D.SuggestionsResponse;
+  'suggestions:dismiss': D.SuggestionsResponse;
+  'suggestions:restore': D.SuggestionsResponse;
+  'suggestions:make': D.SuggestionMakeResult;
 }
 type Call<C extends keyof RequestMap> = (
   request: RequestMap[C],
@@ -125,7 +165,6 @@ export interface AgentOpsBridge {
     moveAll: Call<'tasks:move-all'>;
   };
   plans: {
-    archive: Call<'plans:archive'>;
     recycle: Call<'plans:recycle'>;
     markDone: Call<'plans:mark-done'>;
     setStatus: Call<'plans:set-status'>;
@@ -171,6 +210,45 @@ export interface AgentOpsBridge {
   };
   sessions: {
     list: Call<'sessions:list'>;
+  };
+  bots: {
+    list: Call<'bots:list'>;
+    get: Call<'bots:get'>;
+    refresh: Call<'bots:refresh'>;
+    onChanged: Subscribe<'bots:changed'>;
+  };
+  mistakes: {
+    list: Call<'mistakes:list'>;
+    log: Call<'mistakes:log'>;
+    triage: Call<'mistakes:triage'>;
+    withdraw: Call<'mistakes:withdraw'>;
+    onChanged: Subscribe<'mistakes:changed'>;
+  };
+  catalog: {
+    list: Call<'catalog:list'>;
+    refresh: Call<'catalog:refresh'>;
+    get: Call<'catalog:get'>;
+  };
+  mcp: {
+    list: Call<'mcp:list'>;
+    check: Call<'mcp:check'>;
+    onChanged: Subscribe<'mcp:changed'>;
+  };
+  backup: {
+    get: Call<'backup:get'>;
+    run: Call<'backup:run'>;
+    onChanged: Subscribe<'backup:changed'>;
+  };
+  scorecard: {
+    get: Call<'scorecard:get'>;
+    approveFix: Call<'scorecard:approve-fix'>;
+    copyMessage: Call<'scorecard:copy-message'>;
+  };
+  suggestions: {
+    list: Call<'suggestions:list'>;
+    dismiss: Call<'suggestions:dismiss'>;
+    restore: Call<'suggestions:restore'>;
+    make: Call<'suggestions:make'>;
   };
 }
 

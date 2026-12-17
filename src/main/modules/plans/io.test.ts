@@ -1,7 +1,8 @@
 import { mkdir, symlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { shortPath, withTemp } from './fixtures.test-support';
+import { shortPath } from '../../lib/safe-io/test-helpers';
+import { withTemp } from './fixtures.test-support';
 import { longPath } from './io';
 
 describe.skipIf(process.platform !== 'win32')('longPath', () => {

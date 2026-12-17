@@ -179,7 +179,7 @@ describe('Tasks folder rules', () => {
 describe('Tasks folder setting and pointers', () => {
   it('saves the folder, keeps both pointers current and remembers the previous folder', async () => {
     const { dir, dataDir, store, env, tasks } = await fixture();
-    const first = path.join(dir, 'Công việc', 'tasks');
+    const first = path.join(dir, 'Café work', 'tasks');
     const r = value(await tasks.setTasksDir({ tasksDir: first }));
     expect(r.config.tasksDir).toBe(first);
     expect(r.pointerProblems).toEqual([]);
@@ -303,8 +303,8 @@ describe('moving plans from the previous Tasks folder', () => {
     value(await tasks.setTasksDir({ tasksDir: old }));
     put(path.join(old, 'web', 'release-go-live.md'), 'Status: Testing\n');
     put(
-      path.join(old, 'Dự án', 'ke-hoach.md'),
-      'Status: Planning\nGoal: Tiếng Việt\n',
+      path.join(old, 'Café project', 'plan.md'),
+      'Status: Planning\nGoal: Accented café\n',
     );
     put(path.join(old, 'web', 'clash.md'), 'old copy');
     put(path.join(old, 'web', 'notes.txt'), 'not a plan');
@@ -330,13 +330,13 @@ describe('moving plans from the previous Tasks folder', () => {
         path.join(dataDir, 'backups', 'tasks-move-all-'),
       ),
     ).toBe(true);
-    expect(read(path.join(report.backup, 'Dự án', 'ke-hoach.md'))).toBe(
-      'Status: Planning\nGoal: Tiếng Việt\n',
+    expect(read(path.join(report.backup, 'Café project', 'plan.md'))).toBe(
+      'Status: Planning\nGoal: Accented café\n',
     );
-    expect(read(path.join(next, 'Dự án', 'ke-hoach.md'))).toBe(
-      'Status: Planning\nGoal: Tiếng Việt\n',
+    expect(read(path.join(next, 'Café project', 'plan.md'))).toBe(
+      'Status: Planning\nGoal: Accented café\n',
     );
-    expect(has(path.join(old, 'Dự án', 'ke-hoach.md'))).toBe(false);
+    expect(has(path.join(old, 'Café project', 'plan.md'))).toBe(false);
     expect(
       statSync(
         path.join(next, 'web', 'release-go-live.md'),
@@ -449,7 +449,7 @@ describe('moving legacy .tasks plans', () => {
   it('moves selected or all legacy plans; a key never names a path; a junction outside is refused', async () => {
     const { dir, dataDir, tasks, workspaces, store } = await fixture();
     const folder = path.join(dir, 'repos');
-    mkRepo(path.join(folder, 'web'), 'release', 'clash', 'Kế hoạch');
+    mkRepo(path.join(folder, 'web'), 'release', 'clash', 'Café plan');
     mkRepo(path.join(folder, 'api'), 'api-plan');
     put(path.join(folder, 'api', '.tasks', 'tong-hop.md'), 'generated');
     const outside = path.join(dir, 'outside');
@@ -466,7 +466,7 @@ describe('moving legacy .tasks plans', () => {
     expect((await tasks.legacyPlanFiles()).map((f) => f.key).sort()).toEqual(
       [
         `${id}/api/api-plan`,
-        `${id}/web/Kế hoạch`,
+        `${id}/web/Café plan`,
         `${id}/web/clash`,
         `${id}/web/release`,
         ...(hasJunction ? [`${id}/linked/evil`] : []),
@@ -474,7 +474,7 @@ describe('moving legacy .tasks plans', () => {
     );
     const keys = [
       `${id}/web/release`,
-      `${id}/web/Kế hoạch`,
+      `${id}/web/Café plan`,
       `${id}/web/../../../outside/evil`,
       `other/web/release`,
       `${id}/web/clash`,
@@ -484,7 +484,7 @@ describe('moving legacy .tasks plans', () => {
     expect(r).toMatchObject({ moved: 2, failed: 3 });
     expect(has(path.join(tasksDir, 'web', 'release.md'))).toBe(true);
     expect(has(path.join(folder, 'web', '.tasks', 'release.md'))).toBe(false);
-    expect(has(path.join(tasksDir, 'web', 'Kế hoạch.md'))).toBe(true);
+    expect(has(path.join(tasksDir, 'web', 'Café plan.md'))).toBe(true);
     expect(has(path.join(r.backup, id, 'web', 'release.md'))).toBe(true);
     expect(
       r.backup.startsWith(path.join(dataDir, 'backups', 'tasks-move-legacy-')),

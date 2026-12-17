@@ -1,5 +1,4 @@
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import {
   cp,
   mkdir,
@@ -14,8 +13,9 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { shortPath } from '../../lib/safe-io/test-helpers';
 import { collectOverview, type CollectConfig, type Project } from './collect';
 import { MAX_PLAN_BYTES, readPlanFile, slash } from './io';
 import type { Overview } from './overview';
@@ -39,26 +39,6 @@ export interface Fixture {
   shortPaths?: boolean;
 }
 
-/** The 8.3 form of an existing folder, or the folder itself when the volume has no short names. */
-export function shortPath(dir: string): string {
-  if (process.platform !== 'win32') return dir;
-  try {
-    const out = execFileSync(
-      'powershell.exe',
-      [
-        '-NoProfile',
-        '-NonInteractive',
-        '-Command',
-        `(New-Object -ComObject Scripting.FileSystemObject).GetFolder('${dir.replace(/'/g, "''")}').ShortPath`,
-      ],
-      { encoding: 'utf8' },
-    ).trim();
-    return out === '' ? dir : out;
-  } catch {
-    return dir;
-  }
-}
-
 /**
  * Whether this machine can reproduce a fixture: junctions and 8.3 names are
  * Windows features, and a volume may have short names turned off.
@@ -72,10 +52,14 @@ export function fixtureSupported(fixture: Fixture): boolean {
 let shortNames: boolean | undefined;
 function shortNamesAvailable(): boolean {
   shortNames ??= (() => {
-    const probe = join(tmpdir(), 'agent-ops plans short name probe');
+    const probe = mkdtempSync(
+      join(tmpdir(), 'agent-ops plans short name probe-'),
+    );
     try {
-      mkdirSync(probe, { recursive: true });
-      return shortPath(probe).toLowerCase() !== probe.toLowerCase();
+      return (
+        basename(shortPath(probe)).toLowerCase() !==
+        basename(probe).toLowerCase()
+      );
     } finally {
       rmSync(probe, { recursive: true, force: true });
     }
@@ -141,7 +125,9 @@ export async function prepareFixture(
   const configured = (rel: string): string => {
     const long = join(root, rel);
     if (!fixture.shortPaths) return long;
-    const short = shortPath(long);
+    // Exercise the fixture's alias without asking the collector to scan the
+    // host's temp folder to expand an unrelated short ancestor.
+    const short = join(dirname(long), basename(shortPath(long)));
     aliases.push([short, long]);
     return short;
   };

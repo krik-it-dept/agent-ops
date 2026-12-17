@@ -1,7 +1,7 @@
 // An owner-selected Plan state is the one plan edit Agent Ops makes, through
 // the icon picker, Board drop or Mark as Done. It changes only the value of the
 // plan's top Status line to a whitelisted state (see plan-edit.ts). The file is resolved from
-// the plan key like Archive and Delete, never from a path the window sends;
+// the plan key like Delete, never from a path the window sends;
 // its bytes must still be the revision the owner saw; the original is copied
 // to <dataDir>\backups\plan-edits first; and the file is replaced atomically
 // after a last check that it did not change. For two minutes the owner can
@@ -248,6 +248,8 @@ export class MarkDone {
         'NOT_FOUND',
         'This plan is no longer available. Refresh the list.',
       );
+    if (p.source === 'repo-task-list')
+      return fail('READ_ONLY', 'Repository task lists are read-only.');
     if (typeof req.revision !== 'string' || req.revision === '')
       return fail('INVALID_REQUEST', 'This request is not valid.');
     const result = await settle(async () => {

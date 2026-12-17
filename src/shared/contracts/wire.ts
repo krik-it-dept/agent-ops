@@ -89,8 +89,391 @@ function markedPlan(value: unknown): boolean {
     typeof value.revision === 'string'
   );
 }
+function orcaStatus(value: unknown): boolean {
+  return (
+    record(value) &&
+    typeof value.reachable === 'boolean' &&
+    typeof value.checkedAt === 'string' &&
+    typeof value.error === 'string'
+  );
+}
+function bot(value: unknown): boolean {
+  return (
+    record(value) &&
+    ['id', 'name', 'agent', 'folder', 'lastActivityAt'].every(
+      (key) => typeof value[key] === 'string',
+    ) &&
+    typeof value.paused === 'boolean' &&
+    record(value.openItems) &&
+    Number.isSafeInteger(value.liveSessions)
+  );
+}
+function botFile(value: unknown): boolean {
+  return (
+    record(value) &&
+    typeof value.path === 'string' &&
+    typeof value.text === 'string' &&
+    typeof value.truncated === 'boolean'
+  );
+}
+function bots(value: Record<string, unknown>): boolean {
+  return (
+    Array.isArray(value.bots) &&
+    value.bots.every(bot) &&
+    Array.isArray(value.orphans) &&
+    value.orphans.every(
+      (o) =>
+        record(o) && typeof o.folder === 'string' && typeof o.id === 'string',
+    ) &&
+    orcaStatus(value.orca)
+  );
+}
+function botDetail(value: Record<string, unknown>): boolean {
+  return (
+    bot(value.bot) &&
+    (value.role === null || botFile(value.role)) &&
+    Array.isArray(value.memory) &&
+    value.memory.every(botFile) &&
+    Array.isArray(value.journal) &&
+    Array.isArray(value.skills) &&
+    Array.isArray(value.items) &&
+    value.items.every(
+      (i) =>
+        record(i) &&
+        typeof i.uid === 'string' &&
+        Number.isSafeInteger(i.number) &&
+        typeof i.status === 'string' &&
+        Array.isArray(i.links),
+    ) &&
+    orcaStatus(value.orca)
+  );
+}
+function mistakes(value: Record<string, unknown>): boolean {
+  return (
+    typeof value.folder === 'string' &&
+    typeof value.agentDataFolder === 'boolean' &&
+    typeof value.generatedAt === 'string' &&
+    Array.isArray(value.mistakes) &&
+    value.mistakes.every(
+      (m) =>
+        record(m) &&
+        ['id', 'at', 'cause', 'severity', 'what', 'why', 'rule', 'item'].every(
+          (key) => typeof m[key] === 'string',
+        ) &&
+        record(m.bot) &&
+        typeof m.withdrawn === 'boolean' &&
+        Array.isArray(m.notes) &&
+        Array.isArray(m.recurring),
+    ) &&
+    Array.isArray(value.groups) &&
+    value.groups.every(
+      (g) =>
+        record(g) &&
+        typeof g.cause === 'string' &&
+        Number.isSafeInteger(g.thisWeek) &&
+        Number.isSafeInteger(g.lastWeek) &&
+        Number.isSafeInteger(g.last30Days),
+    ) &&
+    Array.isArray(value.proofs) &&
+    value.proofs.every(
+      (p) =>
+        record(p) &&
+        ['id', 'at', 'kind', 'item', 'ref', 'note'].every(
+          (key) => typeof p[key] === 'string',
+        ),
+    ) &&
+    Array.isArray(value.problems)
+  );
+}
+function catalogItem(value: unknown): boolean {
+  return (
+    record(value) &&
+    [
+      'id',
+      'name',
+      'description',
+      'version',
+      'hash',
+      'realPath',
+      'lastChanged',
+      'lastReason',
+    ].every((key) => typeof value[key] === 'string') &&
+    (value.kind === 'rule' || value.kind === 'skill') &&
+    typeof value.inRepo === 'boolean' &&
+    Array.isArray(value.usedBy) &&
+    value.usedBy.every((u) => typeof u === 'string') &&
+    Array.isArray(value.locations) &&
+    value.locations.every(
+      (l) =>
+        record(l) &&
+        typeof l.source === 'string' &&
+        typeof l.label === 'string' &&
+        typeof l.path === 'string',
+    ) &&
+    record(value.flags) &&
+    typeof value.flags.changedOutsideGit === 'boolean' &&
+    typeof value.flags.notInRepo === 'boolean' &&
+    typeof value.flags.notLinked === 'boolean'
+  );
+}
+function catalog(value: Record<string, unknown>): boolean {
+  return (
+    Array.isArray(value.items) &&
+    value.items.every(catalogItem) &&
+    record(value.agentSkills) &&
+    typeof value.agentSkills.dir === 'string' &&
+    typeof value.agentSkills.found === 'boolean' &&
+    typeof value.agentSkills.git === 'boolean' &&
+    typeof value.agentSkills.error === 'string' &&
+    typeof value.capped === 'boolean' &&
+    typeof value.readAt === 'string'
+  );
+}
+function mcp(value: Record<string, unknown>): boolean {
+  const strings = (v: unknown) =>
+    Array.isArray(v) && v.every((x) => typeof x === 'string');
+  return (
+    Array.isArray(value.servers) &&
+    value.servers.every(
+      (s) =>
+        record(s) &&
+        typeof s.id === 'string' &&
+        typeof s.name === 'string' &&
+        typeof s.file === 'string' &&
+        typeof s.target === 'string' &&
+        strings(s.usedBy) &&
+        strings(s.bots) &&
+        strings(s.secrets),
+    ) &&
+    Array.isArray(value.approved) &&
+    value.approved.every((s) => record(s) && typeof s.name === 'string') &&
+    typeof value.approvedError === 'string' &&
+    Array.isArray(value.warnings) &&
+    value.warnings.every(
+      (w) => record(w) && typeof w.file === 'string' && strings(w.keys),
+    ) &&
+    Array.isArray(value.notes) &&
+    strings(value.files) &&
+    typeof value.checking === 'string' &&
+    typeof value.readAt === 'string' &&
+    Array.isArray(value.bots) &&
+    value.bots.every(
+      (b) =>
+        record(b) &&
+        typeof b.id === 'string' &&
+        typeof b.name === 'string' &&
+        strings(b.servers) &&
+        strings(b.missing) &&
+        Array.isArray(b.checked),
+    ) &&
+    orcaStatus(value.orca)
+  );
+}
+function backupRun(value: unknown): boolean {
+  return (
+    record(value) &&
+    ['manual', 'daily'].includes(String(value.trigger)) &&
+    ['startedAt', 'finishedAt', 'commit', 'pushMessage', 'error'].every(
+      (key) => typeof value[key] === 'string',
+    ) &&
+    [
+      'bots',
+      'copied',
+      'unchanged',
+      'removed',
+      'skippedTotal',
+      'committedFiles',
+    ].every((key) => Number.isSafeInteger(value[key])) &&
+    ['pushed', 'refused', 'failed', 'nothing', 'skipped'].includes(
+      String(value.push),
+    ) &&
+    Array.isArray(value.skipped) &&
+    value.skipped.every(
+      (s) =>
+        record(s) && typeof s.path === 'string' && typeof s.reason === 'string',
+    )
+  );
+}
+function backup(value: Record<string, unknown>): boolean {
+  return (
+    typeof value.available === 'boolean' &&
+    typeof value.reason === 'string' &&
+    typeof value.folder === 'string' &&
+    typeof value.botsFolder === 'string' &&
+    typeof value.daily === 'boolean' &&
+    typeof value.running === 'boolean' &&
+    typeof value.nextRunAt === 'string' &&
+    (value.lastRun === null || backupRun(value.lastRun))
+  );
+}
+function scorecardFix(value: unknown): boolean {
+  return (
+    record(value) &&
+    [
+      'id',
+      'at',
+      'mistake',
+      'cause',
+      'item',
+      'ruleRef',
+      'rule',
+      'draft',
+      'appliedAt',
+      'message',
+    ].every((key) => typeof value[key] === 'string') &&
+    record(value.bot) &&
+    typeof value.applied === 'boolean'
+  );
+}
+function scorecardWeek(value: unknown): boolean {
+  return (
+    record(value) &&
+    ['id', 'start', 'end', 'frozenAt'].every(
+      (key) => typeof value[key] === 'string',
+    ) &&
+    typeof value.complete === 'boolean' &&
+    typeof value.frozen === 'boolean'
+  );
+}
+function weekMetrics(value: unknown): boolean {
+  const rate = (v: unknown) => v === null || typeof v === 'number';
+  return (
+    record(value) &&
+    [
+      'done',
+      'canceled',
+      'opened',
+      'needsYouTimes',
+      'workerFailures',
+      'rightFirstTimeCount',
+      'proven',
+      'redone',
+      'mistakesLogged',
+      'highSeverity',
+    ].every((key) => Number.isSafeInteger(value[key])) &&
+    typeof value.needsYouHours === 'number' &&
+    rate(value.medianCycleHours) &&
+    rate(value.rightFirstTime) &&
+    rate(value.proofRate) &&
+    rate(value.journalDone) &&
+    Array.isArray(value.topCauses) &&
+    value.topCauses.every(
+      (c) =>
+        record(c) &&
+        typeof c.cause === 'string' &&
+        Number.isSafeInteger(c.count) &&
+        Array.isArray(c.examples),
+    ) &&
+    Array.isArray(value.doneItems) &&
+    Array.isArray(value.unproven)
+  );
+}
+function scorecard(value: Record<string, unknown>): boolean {
+  return (
+    scorecardWeek(value.week) &&
+    scorecardWeek(value.previous) &&
+    Array.isArray(value.rows) &&
+    value.rows.every(
+      (r) =>
+        record(r) &&
+        record(r.bot) &&
+        typeof r.inOrca === 'boolean' &&
+        weekMetrics(r.week) &&
+        weekMetrics(r.previous) &&
+        record(r.readiness) &&
+        (r.readiness.state === 'ready' || r.readiness.state === 'stabilize') &&
+        Array.isArray(r.readiness.reasons),
+    ) &&
+    record(value.thresholds) &&
+    Array.isArray(value.fixes) &&
+    value.fixes.every(scorecardFix) &&
+    Array.isArray(value.weeks) &&
+    ['orcaCheckedAt', 'folder', 'draftsFolder', 'generatedAt'].every(
+      (key) => typeof value[key] === 'string',
+    ) &&
+    Array.isArray(value.problems)
+  );
+}
+function suggestions(value: Record<string, unknown>): boolean {
+  const strings = (v: Record<string, unknown>, keys: string[]) =>
+    keys.every((key) => typeof v[key] === 'string');
+  return (
+    Array.isArray(value.suggestions) &&
+    value.suggestions.every(
+      (s) =>
+        record(s) &&
+        strings(s, ['key', 'topic', 'text', 'name', 'draft']) &&
+        Array.isArray(s.variants) &&
+        s.variants.every(
+          (v) =>
+            record(v) &&
+            strings(v, ['key', 'topic']) &&
+            Array.isArray(v.refs) &&
+            v.refs.every((r) => typeof r === 'string'),
+        ) &&
+        (s.from === 'items' || s.from === 'plans') &&
+        Array.isArray(s.sources) &&
+        s.sources.every(
+          (src) =>
+            record(src) &&
+            (src.kind === 'item' || src.kind === 'plan') &&
+            strings(src, ['ref', 'title', 'owner', 'at', 'doneMeans']) &&
+            Array.isArray(src.proofs) &&
+            src.proofs.every(
+              (p) => record(p) && strings(p, ['kind', 'ref', 'note']),
+            ),
+        ),
+    ) &&
+    Array.isArray(value.dismissed) &&
+    value.dismissed.every(
+      (d) => record(d) && strings(d, ['key', 'topic', 'at', 'until']),
+    ) &&
+    record(value.looked) &&
+    ['items', 'plans', 'skills', 'days'].every((key) =>
+      Number.isSafeInteger((value.looked as Record<string, unknown>)[key]),
+    ) &&
+    strings(value, ['draftsDir', 'orcaCheckedAt', 'generatedAt']) &&
+    Array.isArray(value.problems) &&
+    value.problems.every((p) => typeof p === 'string')
+  );
+}
 function response(channel: keyof RequestMap, value: unknown): boolean {
   if (!record(value)) return false;
+  if (
+    channel === 'suggestions:list' ||
+    channel === 'suggestions:dismiss' ||
+    channel === 'suggestions:restore'
+  )
+    return suggestions(value);
+  if (channel === 'suggestions:make')
+    return (
+      typeof value.name === 'string' &&
+      typeof value.path === 'string' &&
+      typeof value.created === 'boolean' &&
+      typeof value.message === 'string'
+    );
+  if (channel === 'backup:get' || channel === 'backup:run')
+    return backup(value);
+  if (channel === 'scorecard:get') return scorecard(value);
+  if (channel === 'scorecard:approve-fix') return scorecardFix(value);
+  if (channel === 'scorecard:copy-message') return value.copied === true;
+  if (channel === 'mistakes:list') return mistakes(value);
+  if (channel === 'mistakes:log')
+    return typeof value.id === 'string' && typeof value.duplicate === 'boolean';
+  if (channel === 'mistakes:triage' || channel === 'mistakes:withdraw')
+    return typeof value.id === 'string';
+  if (channel === 'bots:list' || channel === 'bots:refresh') return bots(value);
+  if (channel === 'bots:get') return botDetail(value);
+  if (channel === 'catalog:list' || channel === 'catalog:refresh')
+    return catalog(value);
+  if (channel === 'catalog:get')
+    return (
+      typeof value.id === 'string' &&
+      typeof value.path === 'string' &&
+      typeof value.text === 'string' &&
+      typeof value.truncated === 'boolean'
+    );
+  if (channel === 'mcp:list' || channel === 'mcp:check') return mcp(value);
   if (channel === 'app:renderer-ready') return value.ready === true;
   if (channel === 'app:get-info')
     return (
@@ -130,7 +513,6 @@ function response(channel: keyof RequestMap, value: unknown): boolean {
       'settings:set',
       'workspaces:edit',
       'workspaces:remove',
-      'plans:archive',
     ].includes(channel)
   )
     return settings(value);
@@ -213,13 +595,26 @@ export function parseEvent<C extends keyof EventMap>(
       ? settings(value)
       : channel === 'updates:changed'
         ? update(value)
-        : channel === 'state:changed'
-          ? Number.isSafeInteger(value.generation) &&
-            Number(value.generation) >= 0 &&
-            Object.keys(value).length === 1
-          : (value.plan === null || typeof value.plan === 'string') &&
-            ['overview', 'plan', 'settings'].includes(String(value.route)) &&
-            Object.keys(value).length === 2;
+        : channel === 'mistakes:changed'
+          ? typeof value.at === 'string' && Object.keys(value).length === 1
+          : channel === 'mcp:changed'
+            ? typeof value.checking === 'boolean' &&
+              Object.keys(value).length === 1
+            : channel === 'backup:changed'
+              ? typeof value.running === 'boolean' &&
+                Object.keys(value).length === 1
+              : channel === 'bots:changed'
+                ? typeof value.checkedAt === 'string' &&
+                  Object.keys(value).length === 1
+                : channel === 'state:changed'
+                  ? Number.isSafeInteger(value.generation) &&
+                    Number(value.generation) >= 0 &&
+                    Object.keys(value).length === 1
+                  : (value.plan === null || typeof value.plan === 'string') &&
+                    ['overview', 'plan', 'settings'].includes(
+                      String(value.route),
+                    ) &&
+                    Object.keys(value).length === 2;
   if (!valid) throw new Error('Invalid event from Agent Ops.');
   return value as unknown as EventMap[C];
 }

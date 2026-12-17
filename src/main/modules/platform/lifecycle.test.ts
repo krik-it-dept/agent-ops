@@ -174,13 +174,14 @@ describe('OS registration policy and startup', () => {
   });
 });
 describe('strict links and instance lifecycle', () => {
-  it.each(['tasks/Dự án/kế hoạch v1.2', 'abc123/web/plan', 'web/legacy'])(
-    'round-trips the plan key %s',
-    (key) => {
-      expect(validPlanKey(key)).toBe(true);
-      expect(parsePlanLink(planLink(key))).toBe(key);
-    },
-  );
+  it.each([
+    'tasks/Café project/café plan v1.2',
+    'abc123/web/plan',
+    'web/legacy',
+  ])('round-trips the plan key %s', (key) => {
+    expect(validPlanKey(key)).toBe(true);
+    expect(parsePlanLink(planLink(key))).toBe(key);
+  });
   it.each([
     'other:open?plan=p/r/n',
     'agent-ops:run?plan=p/r/n',
@@ -451,16 +452,16 @@ describe('tray and notifications through fakes', () => {
         repo: 'web',
         plan: 'e',
         text: 'Build it',
-        extra: 'Thiếu quyền',
+        extra: 'Missing permission',
       },
     ];
     expect(notifier.notify(events)).toBe(4);
     expect(show.mock.calls[3]?.[0].body).toBe(
-      'Agent bị chặn · e\nBuild it\nThiếu quyền',
+      'Agent blocked · e\nBuild it\nMissing permission',
     );
     expect(show.mock.calls[0]?.[0]).toEqual({
       title: 'Agent Ops',
-      body: 'Bị chặn · a\n"; $(calc) <unsafe> “quotes”',
+      body: 'Blocked · a\n"; $(calc) <unsafe> “quotes”',
       icon: 'app.png',
     });
     expect(show.mock.calls[1]?.[0].body).toContain('owner reason');

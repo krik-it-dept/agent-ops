@@ -9,11 +9,12 @@ for (const theme of ['light', 'dark'] as const) {
     const { page, app } = fixture;
     try {
       await page.getByRole('button', { name: 'Dismiss update' }).click();
+      await navigate(page, '/summary');
       expect(
-        await page.evaluate(async () => {
+        await page.evaluate(async (name) => {
           await document.fonts.ready;
-          return document.fonts.check('13px Geist', 'Cải thiện tìm kiếm');
-        }),
+          return document.fonts.check('13px Geist', name);
+        }, 'Kế hoạch cũ'),
       ).toBe(true);
       const tabs = page.getByRole('navigation', { name: 'Views' });
       await expect(
@@ -72,7 +73,7 @@ for (const theme of ['light', 'dark'] as const) {
       await navigate(page, '/list?agent=codex');
       await expect(filter).toHaveValue('Codex');
       await expect(rows.first()).toContainText('Codex');
-      await navigate(page, '/?agent=Nobody');
+      await navigate(page, '/summary?agent=Nobody');
       await expect(filter).toHaveValue('Nobody');
       await expect(filter.locator('option:checked')).toHaveText('Nobody (0)');
       await expect(
@@ -91,14 +92,14 @@ for (const theme of ['light', 'dark'] as const) {
       );
       await page
         .getByRole('searchbox', { name: 'Search tasks' })
-        .fill('chu so huu cung cap');
+        .fill('owner to provide sample');
       await expect(rows.first()).toContainText(
-        'Chờ chủ sở hữu cung cấp dữ liệu mẫu',
+        'Waiting for the owner to provide sample data',
       );
       await page
         .getByRole('button', { name: 'Clear filters', exact: true })
         .click();
-      const key = encodeURIComponent('studio/Ledger/Chờ duyệt nội dung');
+      const key = encodeURIComponent('studio/Ledger/Content awaiting review');
       await navigate(page, `/plan/${key}/summary`);
       await expect(page.locator('.plan-header .agent-chain')).toHaveAttribute(
         'aria-label',
@@ -109,7 +110,7 @@ for (const theme of ['light', 'dark'] as const) {
       ).toBeVisible();
       await expect(
         page.locator('[data-source-line="18"] .step-result'),
-      ).toContainText('Đang kiểm tra');
+      ).toContainText('Testing search on');
       // A step nothing was reported for shows no agents and no result line.
       await expect(
         page
@@ -136,7 +137,7 @@ for (const theme of ['light', 'dark'] as const) {
       if (screenDir) await mkdir(screenDir, { recursive: true });
       await navigate(
         page,
-        `/plan/${encodeURIComponent('studio/Ledger/Cải thiện tìm kiếm')}/summary`,
+        `/plan/${encodeURIComponent('studio/Ledger/Improve search')}/summary`,
       );
       await expect(page.locator('.plan-header .breadcrumb')).toHaveCount(0);
       await expect(page.locator('.plan-summary')).not.toContainText('Updated');
@@ -164,7 +165,7 @@ for (const theme of ['light', 'dark'] as const) {
           : test.info().outputPath(`compact-plan-${theme}.png`),
       });
       for (const [route, title] of [
-        ['/', 'Summary'],
+        ['/summary', 'Summary'],
         ['/list', 'List'],
         ['/board', 'Board'],
         ['/timeline', 'Timeline'],
@@ -206,7 +207,7 @@ for (const theme of ['light', 'dark'] as const) {
           );
         }
         await page.locator('.view').evaluate((el) => el.scrollTo(0, 0));
-        if (route === '/')
+        if (route === '/summary')
           await expect(page.locator('.summary-stats')).toBeInViewport();
         if (route === '/board')
           await expect(
@@ -218,7 +219,7 @@ for (const theme of ['light', 'dark'] as const) {
             ? join(screenDir, `a2-${title.toLowerCase()}-${theme}.png`)
             : test.info().outputPath(`a2-${title.toLowerCase()}-${theme}.png`),
         });
-        if (route === '/') {
+        if (route === '/summary') {
           await page
             .getByRole('heading', { name: 'Agent workload', exact: true })
             .scrollIntoViewIfNeeded();
@@ -250,7 +251,7 @@ for (const theme of ['light', 'dark'] as const) {
         // At 1000 px the last column of every view must be reachable: scrolling
         // its own area (never the page) brings it fully into the window.
         const last = {
-          '/': page.getByRole('heading', { name: 'Recent activity' }),
+          '/summary': page.getByRole('heading', { name: 'Recent activity' }),
           '/list': page.getByRole('columnheader', {
             name: 'Updated',
             exact: true,
@@ -279,13 +280,11 @@ for (const theme of ['light', 'dark'] as const) {
       }
       await page.locator('.timeline-event').first().click();
       await expect(page.getByRole('tabpanel')).toContainText('Codex');
-      await expect(page.getByRole('tabpanel')).toContainText('Đang kiểm tra');
+      await expect(page.getByRole('tabpanel')).toContainText(
+        'Testing search on',
+      );
       await navigate(page, '/attention');
       await expect(page.locator('.work-card').first()).toBeVisible();
-      await navigate(page, '/archive');
-      await expect(
-        page.getByRole('heading', { name: 'No archived plans' }),
-      ).toBeVisible();
       expect(fixture.errors).toEqual([]);
     } finally {
       await fixture.close();
@@ -298,6 +297,10 @@ test('Ctrl+1..4 and the command palette open the work views and keep the search 
   const { page } = fixture;
   try {
     await page.getByRole('button', { name: 'Dismiss update' }).click();
+    await navigate(page, '/summary');
+    await expect(
+      page.getByRole('heading', { name: 'Summary', exact: true }),
+    ).toBeVisible();
     const filter = page.getByRole('combobox', { name: 'Filter by agent' });
     await filter.selectOption('Codex');
     await expect(filter).toHaveValue('Codex');
@@ -305,7 +308,7 @@ test('Ctrl+1..4 and the command palette open the work views and keep the search 
       ['2', '/list', 'List'],
       ['3', '/board', 'Board'],
       ['4', '/timeline', 'Timeline'],
-      ['1', '/', 'Summary'],
+      ['1', '/summary', 'Summary'],
     ] as const) {
       await page.keyboard.press(`Control+${key}`);
       await expect(
@@ -340,20 +343,18 @@ test('Settings and shortcut help sit in the sidebar footer, are keyboard reachab
   const { page } = fixture;
   try {
     await page.getByRole('button', { name: 'Dismiss update' }).click();
+    await navigate(page, '/summary');
     await expect(page.locator('header.appbar a.icon-button')).toHaveCount(0);
     const footer = page.locator('.plan-sidebar > footer');
     const settings = footer.getByRole('link', { name: 'Settings' });
     const help = footer.getByRole('button', { name: 'Keyboard shortcuts' });
-    const archive = footer.getByRole('link', { name: /^Archive/ });
-    // Bottom-left of the sidebar: the icons come before Archive.
-    const [s, h, a, side] = await Promise.all([
+    await expect(footer.getByRole('link', { name: /^Archive/ })).toHaveCount(0);
+    const [s, h, side] = await Promise.all([
       settings.boundingBox(),
       help.boundingBox(),
-      archive.boundingBox(),
       page.locator('.plan-sidebar').boundingBox(),
     ]);
     expect(s!.x).toBeLessThan(h!.x);
-    expect(h!.x).toBeLessThan(a!.x);
     expect(s!.x - side!.x).toBeLessThan(40);
     expect(side!.y + side!.height - (s!.y + s!.height)).toBeLessThan(30);
     await help.focus();
@@ -367,7 +368,7 @@ test('Settings and shortcut help sit in the sidebar footer, are keyboard reachab
     await expect(
       page.getByRole('heading', { name: 'Settings', exact: true }),
     ).toBeVisible();
-    await page.getByRole('link', { name: '← Back' }).click();
+    await page.getByRole('link', { name: 'Back', exact: true }).click();
     await expect(page.getByRole('navigation', { name: 'Views' })).toBeVisible();
     expect(fixture.errors).toEqual([]);
   } finally {
@@ -389,6 +390,10 @@ test('keyboard only: workload button, a group toggle and Show more', async () =>
   const { page } = fixture;
   try {
     await page.getByRole('button', { name: 'Dismiss update' }).click();
+    await navigate(page, '/summary');
+    await expect(
+      page.getByRole('heading', { name: 'Summary', exact: true }),
+    ).toBeVisible();
     const filter = page.getByRole('combobox', { name: 'Filter by agent' });
     await page
       .locator('.view')
@@ -431,58 +436,53 @@ test('keyboard only: workload button, a group toggle and Show more', async () =>
   }
 });
 
-test('the agent filter also applies in Needs attention and Archive', async () => {
+test('the agent filter also applies in Needs attention', async () => {
   const fixture = await launchFixture('demo', 'light');
   const { page } = fixture;
   try {
     await page.getByRole('button', { name: 'Dismiss update' }).click();
-    await navigate(page, '/settings/general');
-    await page
-      .getByRole('switch', { name: /Automatically archive Done plans/ })
-      .check();
-    for (const route of ['/attention', '/archive']) {
-      await navigate(page, route);
-      const cards = page.locator('article.work-card');
-      await expect(cards.first()).toBeVisible();
-      const total = await cards.count();
-      const filter = page.getByRole('combobox', { name: 'Filter by agent' });
-      const names = (
-        await filter
-          .locator('option')
-          .evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value))
-      ).filter((value) => value && value !== 'unreported');
-      expect(names.length).toBeGreaterThan(0);
-      // Every agent offered keeps only the plans that agent took part in.
-      let narrowed = false;
-      let matched = 0;
-      for (const name of names) {
-        await filter.selectOption(name);
-        await expect(filter).toHaveValue(name);
-        const shown = await cards.count();
-        expect(shown).toBeLessThanOrEqual(total);
-        if (shown < total) narrowed = true;
-        if (shown) matched += 1;
-        else
-          await expect(
-            page.getByRole('heading', { name: 'No matching work' }),
-          ).toBeVisible();
-        for (const chain of await cards.locator('.agent-chain').all())
-          expect(await chain.getAttribute('aria-label')).toContain(name);
-      }
-      expect(matched).toBeGreaterThan(0);
-      // An agent no plan here mentions leaves nothing, with a way out.
-      await navigate(page, `${route}?agent=Nobody`);
-      await expect(filter.locator('option:checked')).toHaveText('Nobody (0)');
-      await expect(
-        page.getByRole('heading', { name: 'No matching work' }),
-      ).toBeVisible();
-      await page
-        .getByRole('button', { name: 'Clear filters', exact: true })
-        .click();
-      await expect(filter).toHaveValue('');
-      await expect(cards).toHaveCount(total);
-      if (route === '/attention') expect(narrowed).toBe(true);
+    const route = '/attention';
+    await navigate(page, route);
+    const cards = page.locator('.work-summary article.work-card');
+    await expect(cards.first()).toBeVisible();
+    const total = await cards.count();
+    const filter = page.getByRole('combobox', { name: 'Filter by agent' });
+    const names = (
+      await filter
+        .locator('option')
+        .evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value))
+    ).filter((value) => value && value !== 'unreported');
+    expect(names.length).toBeGreaterThan(0);
+    // Every agent offered keeps only the plans that agent took part in.
+    let narrowed = false;
+    let matched = 0;
+    for (const name of names) {
+      await filter.selectOption(name);
+      await expect(filter).toHaveValue(name);
+      const shown = await cards.count();
+      expect(shown).toBeLessThanOrEqual(total);
+      if (shown < total) narrowed = true;
+      if (shown) matched += 1;
+      else
+        await expect(
+          page.getByRole('heading', { name: 'No matching work' }),
+        ).toBeVisible();
+      for (const chain of await cards.locator('.agent-chain').all())
+        expect(await chain.getAttribute('aria-label')).toContain(name);
     }
+    expect(matched).toBeGreaterThan(0);
+    // An agent no plan here mentions leaves nothing, with a way out.
+    await navigate(page, `${route}?agent=Nobody`);
+    await expect(filter.locator('option:checked')).toHaveText('Nobody (0)');
+    await expect(
+      page.getByRole('heading', { name: 'No matching work' }),
+    ).toBeVisible();
+    await page
+      .getByRole('button', { name: 'Clear filters', exact: true })
+      .click();
+    await expect(filter).toHaveValue('');
+    await expect(cards).toHaveCount(total);
+    expect(narrowed).toBe(true);
     expect(fixture.errors).toEqual([]);
   } finally {
     await fixture.close();

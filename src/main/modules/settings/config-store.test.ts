@@ -134,10 +134,10 @@ describe('config.json', () => {
     expect(validateConfig(c)).toMatch(/invalid id/);
     c.projects = [project({ name: 'x'.repeat(121) })];
     expect(validateConfig(c)).toMatch(/at most 120/);
-    // 120 bytes is the limit, as in Go: 40 Vietnamese letters of 3 bytes fit, 41 do not.
-    c.projects = [project({ name: 'ễ'.repeat(40) })];
+    // 120 bytes is the limit, as in Go: 40 characters of 3 bytes fit, 41 do not.
+    c.projects = [project({ name: '€'.repeat(40) })];
     expect(validateConfig(c)).toBe('');
-    c.projects = [project({ name: 'ễ'.repeat(41) })];
+    c.projects = [project({ name: '€'.repeat(41) })];
     expect(validateConfig(c)).toMatch(/at most 120/);
   });
 
@@ -149,18 +149,20 @@ describe('config.json', () => {
     expect(c.projects.map((p) => p.id)).toEqual(['1a2b3c4d', '5e6f7a8b']);
     expect(c.projects[1]?.addedAt).toBe('2026-03-15T08:30:00.123456789+07:00');
     expect(c.theme).toBe('dark');
-    expect(c.autoArchiveDone).toBe(true);
-    expect(c.planArchive).toEqual({
-      '1a2b3c4d/web/release-go-live': true,
-      'tasks/api/notes': false,
-    });
     expect(c.extra).toEqual({
+      autoArchiveDone: true,
+      planArchive: {
+        '1a2b3c4d/web/release-go-live': true,
+        'tasks/api/notes': false,
+      },
       futureFeature: { enabled: true, list: [1, 2, 3] },
     });
     await writeConfig(file, c);
     const saved = JSON.parse(read(file)) as Record<string, unknown>;
     expect(saved.stateFile).toBeUndefined();
     expect(saved.slotsFile).toBeUndefined();
+    expect(saved.autoArchiveDone).toBe(true);
+    expect(saved.planArchive).toEqual(c.extra.planArchive);
     expect(saved.futureFeature).toEqual({ enabled: true, list: [1, 2, 3] });
     expect(saved.integrations).toEqual({
       codex: { dir: 'C:\\Users\\owner\\.codex\\skills', installed: true },
@@ -186,7 +188,6 @@ describe('config.json', () => {
       projects: [],
       notifications: true,
       shortcuts: true,
-      autoArchiveDone: false,
     });
     expect(parseConfig(text)).toEqual(defaultConfig());
   });
@@ -311,7 +312,8 @@ describe('SettingsStore', () => {
   it('refuses unknown keys and values of the wrong type', async () => {
     const s = await store();
     for (const bad of [
-      { autoArchiveDone: 'true' },
+      { viewLayout: { view: 'unknown', layout: 'cards' } },
+      { viewLayout: { view: 'bots', layout: 'grid' } },
       { stateFile: 'x' },
       null,
       [],
@@ -323,13 +325,20 @@ describe('SettingsStore', () => {
     expect(has(s.file)).toBe(false);
   });
 
-  it('autoArchiveDone persists without touching plans', async () => {
-    const s = await store();
-    for (const enabled of [true, false]) {
-      const r = await s.update({ autoArchiveDone: enabled });
-      expect(r.ok && r.value.autoArchiveDone).toBe(enabled);
-      expect((await readConfig(s.file)).autoArchiveDone).toBe(enabled);
-    }
+  it('saves each view layout independently and preserves old archive data verbatim', async () => {
+    const dir = tempDir();
+    const oldKeys = { autoArchiveDone: 'legacy', planArchive: ['old data'] };
+    put(configFilePath(dir), JSON.stringify({ version: 1, ...oldKeys }));
+    const s = await store(dir);
+    expect(s.readOnly).toBe('');
+    const results = await Promise.all([
+      s.update({ viewLayout: { view: 'bots', layout: 'table' } }),
+      s.update({ viewLayout: { view: 'today', layout: 'cards' } }),
+    ]);
+    expect(results.every((r) => r.ok)).toBe(true);
+    const saved = await readConfig(s.file);
+    expect(saved.viewLayouts).toEqual({ bots: 'table', today: 'cards' });
+    expect(saved.extra).toMatchObject(oldKeys);
   });
 
   it('is read-only while the file is unusable, and never overwrites it', async () => {

@@ -1,0 +1,233 @@
+/* Scorecard: the shared polish of the catalog (flat stats, a plain table card,
+   soft pills), plus trends, readiness badges, cause cards and approved fixes.
+   All scorecard styles live in this one file; it loads after polish.css. */
+
+.scorecard-view {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  align-content: start;
+}
+.scorecard-view > * {
+  min-width: 0;
+}
+.scorecard-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.scorecard-stats {
+  margin: 0;
+}
+
+/* The bot table: this week's figure, last week's figure under it. */
+.scorecard-table {
+  table-layout: fixed;
+}
+.scorecard-table th[scope='row'],
+.scorecard-table thead th:first-child {
+  width: 22%;
+}
+.scorecard-table th[scope='row'] {
+  text-align: left;
+  vertical-align: top;
+  font-weight: 500;
+  color: var(--fg);
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: var(--text-sm);
+}
+.scorecard-table th[scope='row'] > * {
+  display: block;
+}
+.scorecard-table th[scope='row'] > .readiness-badge {
+  display: inline-block;
+  margin-top: 6px;
+}
+.scorecard-bot a {
+  color: var(--brand);
+  font-weight: 500;
+  text-decoration: none;
+}
+.scorecard-bot a:hover {
+  text-decoration: underline;
+}
+.scorecard-table td {
+  overflow-wrap: anywhere;
+}
+.scorecard-table thead th {
+  white-space: normal;
+}
+.scorecard-table td > strong {
+  display: block;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+.scorecard-trend,
+.scorecard-logged {
+  display: block;
+  color: var(--muted-fg);
+  font-size: 11px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.scorecard-trend.trend-good {
+  color: var(--success);
+}
+.scorecard-trend.trend-bad {
+  color: var(--warning-text);
+}
+.scorecard-logged {
+  margin-top: 2px;
+}
+.readiness-reason {
+  margin-top: 4px;
+  color: var(--muted-fg);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 400;
+  white-space: normal;
+}
+
+/* Readiness and fix pills: soft tints, no hard edges. */
+.readiness-badge,
+.fix-state {
+  border-color: transparent;
+  white-space: nowrap;
+}
+.readiness-ready,
+.fix-applied {
+  background: var(--success-bg);
+  color: color-mix(in srgb, var(--success) 85%, var(--fg));
+}
+.readiness-stabilize,
+.fix-waiting {
+  background: color-mix(in srgb, var(--warning-text) 14%, transparent);
+  color: var(--warning-text);
+}
+.fix-approved {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+/* Top causes: one card per bot. */
+.scorecard-causes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 12px;
+}
+.scorecard-cause-card {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  background: var(--card);
+}
+.scorecard-cause-card ol {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding-left: 18px;
+}
+.scorecard-cause-card ul {
+  display: grid;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.scorecard-cause-card ul > li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 10px;
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--panel) 60%, transparent);
+  font-size: var(--text-sm);
+}
+.scorecard-cause-card .link-button {
+  flex: none;
+  color: var(--brand);
+  font-weight: 500;
+}
+
+/* Approved fixes. */
+.scorecard-fixes code {
+  font-size: 12px;
+}
+.scorecard-rule {
+  margin: 4px 0;
+  max-width: 360px;
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+}
+.scorecard-fixes .catalog-path {
+  display: block;
+  max-width: 360px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.scorecard-fixes td:last-child button {
+  white-space: nowrap;
+}
+.scorecard-foot {
+  margin: 0;
+  font-size: 12px;
+}
+
+/* The approve dialog. */
+.approve-fix {
+  display: grid;
+  gap: 12px;
+  min-width: min(520px, 80vw);
+}
+.approve-fix p {
+  margin: 0;
+}
+.approve-fix label {
+  display: grid;
+  gap: 4px;
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+.approve-fix :is(input, textarea) {
+  font-weight: 400;
+}
+.approve-fix textarea {
+  min-height: 96px;
+}
+.approve-what {
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: var(--panel);
+}
+.approve-actions,
+.readiness-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* Settings > Scorecard readiness. */
+.readiness-settings input[type='number'] {
+  width: 88px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.readiness-actions {
+  justify-content: flex-start;
+  padding-top: 12px;
+}
+
+.fix-where {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+}

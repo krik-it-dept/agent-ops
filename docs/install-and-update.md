@@ -84,7 +84,7 @@ kept.
   stay at the old path for older sessions. Only the two exact old program files in that folder are closed
   first. `config.json` of `%LOCALAPPDATA%\krik-workboard` is copied once when `%LOCALAPPDATA%\AgentOps` has
   none.
-- `%LOCALAPPDATA%\AgentOps` (settings, archive state, backups) is otherwise left as it is. Nothing is deleted:
+- `%LOCALAPPDATA%\AgentOps` (settings, backups) is otherwise left as it is. Nothing is deleted:
   old folders are renamed next to where they were.
 - Every step is logged in `%LOCALAPPDATA%\AgentOps\logs\installer.log` and
   `%LOCALAPPDATA%\AgentOps\legacy-move\legacy-move.log`; a step that failed is retried on the next start.

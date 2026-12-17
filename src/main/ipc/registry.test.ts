@@ -153,7 +153,132 @@ describe('application IPC registry', () => {
     expect(removeHandler).toHaveBeenCalledTimes(2);
   });
   it('has request validators for every document channel and rejects empty/oversized or unsafe variants', () => {
-    expect(Object.keys(requestSchemas)).toHaveLength(42);
+    expect(Object.keys(requestSchemas)).toHaveLength(62);
+    expect(
+      parseRequest('settings:set', {
+        viewLayout: { view: 'bots', layout: 'table' },
+      }),
+    ).toEqual({
+      viewLayout: { view: 'bots', layout: 'table' },
+    });
+    expect(() =>
+      parseRequest('settings:set', {
+        viewLayout: { view: 'unknown', layout: 'cards' },
+      }),
+    ).toThrow();
+    // The scorecard takes a week name only; approve and copy name a mistake or fix record.
+    expect(parseRequest('scorecard:get', {})).toEqual({});
+    expect(parseRequest('scorecard:get', { week: '2026-W50' })).toEqual({
+      week: '2026-W50',
+    });
+    for (const week of ['../x', '2026-50', 'next', 'C:/x'])
+      expect(() => parseRequest('scorecard:get', { week })).toThrow();
+    const fix = {
+      mistake: 'm-aaaaaaaa-1111-4111-8111-111111111111',
+      ruleRef: 'rules/verify.md',
+      rule: 'Run the tests before saying done',
+    };
+    expect(parseRequest('scorecard:approve-fix', fix)).toEqual(fix);
+    for (const bad of [
+      { ...fix, mistake: '../x' },
+      { ...fix, rule: '' },
+      { ...fix, path: 'C:/' },
+    ])
+      expect(() => parseRequest('scorecard:approve-fix', bad)).toThrow();
+    expect(() =>
+      parseRequest('scorecard:copy-message', { id: 'x', text: 'hi' }),
+    ).toThrow();
+    expect(
+      parseRequest('settings:set', { readiness: { proofRate: 75 } }),
+    ).toEqual({ readiness: { proofRate: 75 } });
+    for (const readiness of [{ proofRate: 101 }, { proofRate: 1.5 }, { x: 1 }])
+      expect(() => parseRequest('settings:set', { readiness })).toThrow();
+    const mistake = 'm-aaaaaaaa-1111-4111-8111-111111111111';
+    const logged = {
+      severity: 'medium',
+      cause: 'skipped-verification',
+      what: 'Said done without running the tests',
+      why: 'Assumed the change was too small to break anything',
+      rule: 'Run the tests before saying done',
+    };
+    expect(parseRequest('mistakes:log', logged)).toEqual(logged);
+    for (const bad of [
+      { ...logged, cause: 'bad-luck' },
+      { ...logged, severity: 'critical' },
+      { ...logged, what: '' },
+      { ...logged, item: '../1' },
+      { ...logged, cwd: 'C:/' },
+    ])
+      expect(() => parseRequest('mistakes:log', bad)).toThrow();
+    expect(
+      parseRequest('mistakes:triage', { id: mistake, cause: 'regression' }),
+    ).toEqual({ id: mistake, cause: 'regression' });
+    expect(() =>
+      parseRequest('mistakes:withdraw', { id: 'm-../../x' }),
+    ).toThrow();
+    expect(() => parseRequest('mistakes:list', { folder: 'C:/' })).toThrow();
+    const item = '0123456789abcdef';
+    expect(parseRequest('catalog:get', { id: item })).toEqual({ id: item });
+    for (const id of ['0123456789ABCDEF', '0123', '../x', 'C:/Users/x'])
+      expect(() => parseRequest('catalog:get', { id })).toThrow();
+    expect(() => parseRequest('catalog:list', { path: 'C:/' })).toThrow();
+    expect(
+      parseRequest('shell:open-folder', { target: 'catalog', id: item }),
+    ).toEqual({ target: 'catalog', id: item });
+    expect(() =>
+      parseRequest('shell:open-folder', { target: 'catalog', path: 'C:/' }),
+    ).toThrow();
+    const bot = 'aaaaaaaa-1111-4111-8111-111111111111';
+    expect(parseRequest('bots:get', { id: bot })).toEqual({ id: bot });
+    for (const id of ['Sample', `${bot} `, '../x', bot.toUpperCase()])
+      expect(() => parseRequest('bots:get', { id })).toThrow();
+    expect(() => parseRequest('bots:get', { id: bot, path: 'C:/' })).toThrow();
+    expect(() => parseRequest('bots:list', { all: true })).toThrow();
+    // The MCP check names one bot; the list takes nothing.
+    expect(parseRequest('mcp:check', { id: bot })).toEqual({ id: bot });
+    for (const id of ['Sample', '../x', bot.toUpperCase()])
+      expect(() => parseRequest('mcp:check', { id })).toThrow();
+    expect(() => parseRequest('mcp:check', {})).toThrow();
+    expect(() => parseRequest('mcp:list', { path: 'C:/' })).toThrow();
+    // A backup takes no folder or path from the window; main reads its settings.
+    expect(parseRequest('backup:run', {})).toEqual({});
+    expect(() => parseRequest('backup:run', { folder: 'C:/' })).toThrow();
+    expect(() => parseRequest('backup:get', { path: 'C:/' })).toThrow();
+    // Suggestions are named by their folded words; a draft name is never a path.
+    const topic = { key: 'weekly sales report' };
+    expect(parseRequest('suggestions:dismiss', topic)).toEqual(topic);
+    expect(parseRequest('suggestions:restore', topic)).toEqual(topic);
+    for (const key of [
+      'Weekly sales',
+      'single',
+      '../x y',
+      'a  b',
+      'a b ',
+      'á b',
+    ])
+      expect(() => parseRequest('suggestions:dismiss', { key })).toThrow();
+    expect(
+      parseRequest('suggestions:make', { ...topic, name: 'weekly-sales-1' }),
+    ).toEqual({ ...topic, name: 'weekly-sales-1' });
+    for (const name of [
+      '../x',
+      'a/b',
+      'C:\\x',
+      'con',
+      'a--b',
+      '-a',
+      'a-',
+      'A',
+      '',
+      'x'.repeat(65),
+    ])
+      expect(() =>
+        parseRequest('suggestions:make', { ...topic, name }),
+      ).toThrow();
+    expect(() =>
+      parseRequest('suggestions:make', { ...topic, name: 'x', path: 'C:/' }),
+    ).toThrow();
+    expect(() => parseRequest('suggestions:list', { days: 7 })).toThrow();
     expect(
       parseRequest('plans:set-status', {
         key: 'tasks/team/plan',

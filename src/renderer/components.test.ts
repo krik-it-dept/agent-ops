@@ -146,7 +146,7 @@ describe('React screen components', () => {
     expect(html).toContain('Plan warning');
   });
   it('keeps milestone entry compact and shows owner blockers and questions only on Questions', () => {
-    const key = encodeURIComponent('studio/Ledger/Cải thiện tìm kiếm');
+    const key = encodeURIComponent('studio/Ledger/Improve search');
     const html = render(`/plan/${key}/summary`, 'plan', (data) => {
       data.snapshot.state.plans[0]!.status = 'Blocked - Source unavailable';
     });
@@ -171,11 +171,11 @@ describe('React screen components', () => {
     expect(waitingNoQuestions).toContain('Confirm rollout');
     expect(waitingNoQuestions).not.toContain('No questions recorded');
     expect(html).toContain('Other steps');
-    expect(html.match(/Giữ tiếng Việt trong kết quả/g)).toHaveLength(1);
+    expect(html.match(/Keep accented text in results/g)).toHaveLength(1);
     expect(html).not.toMatch(/draggable|contenteditable|data-agent/);
   });
   it('shows finished milestones without a recorded state as done and skips them as the current milestone', () => {
-    const key = encodeURIComponent('studio/Ledger/Cải thiện tìm kiếm');
+    const key = encodeURIComponent('studio/Ledger/Improve search');
     const unmark = (data: ReturnType<typeof fixtureData>) => {
       const plan = data.snapshot.state.plans[0]!;
       for (const m of plan.milestones) m.state = '';
@@ -194,14 +194,14 @@ describe('React screen components', () => {
     );
     const overview = render('/', 'overview', unmark);
     const row = overview.slice(
-      overview.indexOf('Cải thiện tìm kiếm'),
-      overview.indexOf('Plan progress for Cải thiện tìm kiếm'),
+      overview.indexOf('Improve search'),
+      overview.indexOf('Plan progress for Improve search'),
     );
     expect(row).toContain('M2 · Release and verify');
     expect(row).not.toContain('M1 · Prepare the source');
   });
   it('dates the plan update so an old plan does not read as changed today', () => {
-    const key = encodeURIComponent('studio/Ledger/Cải thiện tìm kiếm');
+    const key = encodeURIComponent('studio/Ledger/Improve search');
     const old = render(`/plan/${key}/summary`, 'plan', (data) => {
       data.snapshot.state.plans[0]!.mtime = '2026-10-05T03:15:00.000Z';
     });
@@ -210,7 +210,7 @@ describe('React screen components', () => {
     expect(today).toContain('Updated Today 16:30 · ');
   });
   it('links #123 in the blocked reason and in question answers', () => {
-    const key = encodeURIComponent('studio/Ledger/Cải thiện tìm kiếm');
+    const key = encodeURIComponent('studio/Ledger/Improve search');
     const html = render(`/plan/${key}/questions`, 'plan', (data) => {
       const plan = data.snapshot.state.plans[0]!;
       plan.status = 'Blocked - Waiting for #41 to merge';
@@ -267,21 +267,21 @@ describe('React screen components', () => {
     expect(html).not.toContain('task-segments');
     expect(html).not.toContain('task-counts');
     expect(html).not.toContain('Please confirm the release wording');
-    // Settings and shortcut help live in the sidebar footer beside Archive.
+    // Settings and shortcut help live in the sidebar footer.
     const footer = html.slice(html.indexOf('<footer'));
     expect(footer).toMatch(
       /aria-label="Settings"[^>]*href="\/settings\/general"|href="\/settings\/general"[^>]*aria-label="Settings"/,
     );
     expect(footer).toContain('aria-label="Keyboard shortcuts"');
-    expect(footer).toContain('Archive');
+    expect(footer).not.toContain('Archive');
   });
   it('does not mix decisions and questions into the milestone work', () => {
-    const key = encodeURIComponent('studio/Ledger/Cải thiện tìm kiếm');
+    const key = encodeURIComponent('studio/Ledger/Improve search');
     const work = render(`/plan/${key}/summary`, 'plan');
     const decisions = render(`/plan/${key}/decisions`, 'plan');
-    expect(work).not.toContain('Giữ tiếng Việt và thứ tự nguồn');
-    expect(decisions).toContain('Giữ tiếng Việt và thứ tự nguồn');
-    expect(decisions).not.toContain('Đối chiếu nội dung hiện có');
+    expect(work).not.toContain('Keep accented text and source order');
+    expect(decisions).toContain('Keep accented text and source order');
+    expect(decisions).not.toContain('Compare existing content');
   });
   it('shows unavailable plans without silently opening a neighboring plan', () => {
     const html = render('/plan/missing%2Fplan/summary', 'plan');
@@ -294,8 +294,10 @@ describe('React screen components', () => {
       const html = render('/settings/' + section, 'settings');
       expect(html).toContain('Settings');
       expect(html).not.toMatch(
-        />[^<]*(?:repository|GitHub|worktree|Detached HEAD|main checkout)[^<]*</i,
+        />[^<]*(?:GitHub|worktree|Detached HEAD|main checkout)[^<]*</i,
       );
+      if (section === 'tasks') expect(html).toContain('Repository task lists');
+      else expect(html).not.toMatch(/>[^<]*repository[^<]*</i);
     },
   );
   describe('agent chain', () => {

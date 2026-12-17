@@ -6,7 +6,7 @@ module ownership and persistence; [parity matrix](parity-matrix.md) provides sou
 Channel identifiers use `domain:action`. Storage/DTO field names retain baseline English names;
 UI labels use Workspace / Skills / Tasks.
 
-Current implementation uses these 39 public requests plus private `app:renderer-ready`:
+Current implementation uses these 44 public requests plus private `app:renderer-ready`:
 Empty request and `{ ready: true }` success, normal sender/payload/Result validation, and no
 public bridge method. Preload invokes it after activation listeners attach; main releases
 queued activations only after the reader is ready too. Go source references below are historical
@@ -74,7 +74,7 @@ are bounded by collector/store/diff limits rather than a small generic request c
 Only the following method-specific bridge is exposed conceptually (no generic channel access):
 `agentOps.state.get/refresh/onChanged`, `settings.get/set`, `workspaces.add/edit/remove`,
 `tasks.moveLegacy/moveAll`, `skills.list/add/edit/removeTarget/diff/install/update/replace/keep/
-removeSkill/instructionsOn/instructionsOff`, `plans.archive/recycle/markDone/undoMarkDone`, `shell.pick/cancelPick/
+removeSkill/instructionsOn/instructionsOff`, `plans.recycle/markDone/undoMarkDone`, `shell.pick/cancelPick/
 openFolder/openExternal`, `updates.get/check/apply/skip/onChanged`,
 `diagnostics.get/copy/dismissCrash`, `app.getInfo/getInstance/open/onActivate`.
 Every event method returns an idempotent unsubscribe function and forwards only validated data.
@@ -215,7 +215,7 @@ type ActivityKind =
   | 'milestone'
   | 'waiting'
   | 'stale'
-  | 'run-started' // actor: the agent; text: the step or 'Cả plan'; extra: the result
+  | 'run-started' // actor: the agent; text: the step or 'Whole plan'; extra: the result
   | 'run-finished' // done or stopped
   | 'run-blocked';
 interface Activity {
@@ -257,7 +257,6 @@ interface StateResponse {
   projects: ProjectSummary[];
   warnings: string[];
   crash: CrashNotice | null;
-  planArchive: Record<PlanKey, boolean> | null;
 }
 ```
 
@@ -302,13 +301,12 @@ interface SettingsProject extends Project {
   repos: RepoInfo[];
 }
 interface Settings {
+  viewLayouts?: ViewLayouts;
   setupRequired: boolean;
   setupComplete: boolean;
   notifications: boolean;
   theme: Theme;
   shortcuts: boolean;
-  autoArchiveDone: boolean;
-  planArchive: Record<PlanKey, boolean> | null;
   startWithWindows: boolean;
   startupManaged: boolean;
   dataDir: string;
@@ -325,12 +323,12 @@ interface Settings {
   projects: SettingsProject[];
 }
 interface SettingsPatch {
+  viewLayout?: { view: CardView; layout: ViewLayout };
   notifications?: boolean;
   setupComplete?: boolean;
   startWithWindows?: boolean;
   theme?: Theme;
   shortcuts?: boolean;
-  autoArchiveDone?: boolean;
   tasksDir?: string;
   allowInsideWorkspace?: boolean;
   moveExisting?: boolean;
@@ -371,7 +369,6 @@ interface WorkspaceAddResponse {
 | `workspaces:remove` | `{ id: ProjectId }`                                   | `Settings`                 | NOT_FOUND, READ_ONLY, IO_ERROR, UNAVAILABLE; removes configuration only, not any source folder.                                                                                                                                                | DELETE `/api/projects/<id>`, `settings.go:657`         |
 | `tasks:move-legacy` | `{ keys?: PlanKey[] }`                                | `MoveResponse`             | BUSY, READ_ONLY, UNAVAILABLE; CONFLICT if no Tasks folder/cannot create it; IO_ERROR if backup cannot start. Unknown keys and file failures are **successful reports** with failed rows. Missing keys selects all; `[]` selects none.          | POST `/api/tasks/move-legacy`, `tasks.go:416`          |
 | `tasks:move-all`    | `{ from: string }`                                    | `MoveResponse`             | INVALID_REQUEST unless `from` is previousTasksDir; BUSY, READ_ONLY, UNAVAILABLE, CONFLICT on overlap/unreadable old folder, IO_ERROR for backup. File failures stay in report.                                                                 | POST `/api/tasks/move-all`, `tasks.go:479`             |
-| `plans:archive`     | `{ key: PlanKey; archived: boolean }`                 | `Settings`                 | NOT_FOUND, READ_ONLY, IO_ERROR, UNAVAILABLE; archive true/false is an explicit config override.                                                                                                                                                | POST `/api/plan-actions/archive`, `plan_actions.go:26` |
 | `plans:recycle`     | `{ key: PlanKey; revision: Revision; confirm: true }` | `{ recycled: true }`       | NOT_FOUND for missing plan/file, REVISION_CHANGED for changed bytes/identity, CONFLICT for locked/redirected/unsafe/non-recyclable file, UNAVAILABLE during restart. Main resolves from configuration and accepted plan; never accepts a path. | POST `/api/plan-actions/recycle`, `plan_actions.go:26` |
 | `plans:mark-done` | `{ key: PlanKey; revision: Revision }` | `MarkDoneResponse` | READ_ONLY, BUSY, UNAVAILABLE; NOT_FOUND for a missing plan/file; REVISION_CHANGED ("This plan changed. Look again before marking it Done.") when the board revision or the file bytes differ, also when re-checked just before the rename; CONFLICT for no top `Status:` line, a locked/redirected/unsafe file; IO_ERROR when the backup cannot be saved. Already Done: `changed: false`, `undo: null`, no write. Main resolves from configuration and the accepted plan; never accepts a path. | none (owner decision 2026-11-11) |
 | `plans:set-status` | `{ key: PlanKey; revision: Revision; status: PlanState }` | `MarkDoneResponse` | The same guards and error codes as Mark as Done. `status` is one of shared `PLAN_STATES`; arbitrary strings, paths and extra fields are rejected. A matching current stage is a no-op. Changes only the top Status value; checklist tasks stay unchanged. | none (owner decision 2026-11-12) |
@@ -445,8 +442,6 @@ interface AppConfig {
   notifications: boolean;
   theme?: Theme | '';
   shortcuts: boolean;
-  autoArchiveDone: boolean;
-  planArchive?: Record<PlanKey, boolean>;
   pickerDirectory?: string;
   integrations?: IntegrationTarget[];
   integrationsSeeded?: boolean;
@@ -632,6 +627,548 @@ injected only at isolated launch. Updater events are normalized to the above pha
 downloaded executable paths, raw error objects or HTML release notes. Error/skip/dismiss/minimize
 and explicit restart behavior follow architecture; automatic Go rollback is dropped.
 
+## Bots (Orca reader) DTOs and channels
+
+Bots are read from Orca and the bot folders under `~/.orca/bots`; the app never changes either.
+`src/main/modules/orca/paths.ts` is the only file that names Orca paths. The installed app reads
+the real home folder; development reads it only when `AGENT_OPS_ORCA_HOME` is set, and tests and
+smoke use temporary folders with a fake CLI runner.
+
+- **Orca CLI:** `orca.exe` from the per-user Orca install is called with `execFile`, no shell, a
+  10 s timeout and an 8 MiB output limit, and only these argument lists:
+  `bot list --json`; `bot item list --bot <uuid> [--all] --limit 100 --json` (Orca needs the bot
+  named; the open-only list is added when open items fall outside the newest 100);
+  `bot item show --id <uuid> [--after <eventId>] --json`; `bot chats --bot <uuid> --json`.
+  UUIDs and event IDs are validated and come only from earlier answers in the cache.
+- **Files:** an allowlist: `bot.json` (id, name and agent only), `SOUL.md`, `MEMORY.md`,
+  `memory/**/*.md` and `skills/<name>/SKILL.md`. Hidden names (`.env`), names with credential,
+  secret, token, password or key, and the folders `webhook-calls`, `lark-inbox`, `tools` and
+  `prompts` are never listed or opened. At most 256 KiB of a file is read; no link is followed.
+- **Cache:** `<data folder>/orca/cache.json`, written atomically. It keeps bots, items, newest chat
+  activity and item status history (comments, reports and event text are not kept).
+- **Refresh:** every 2 minutes while the window is visible and every 10 minutes while hidden.
+  History is backfilled in the background with `--after` the last known event, at most 2 calls at
+  once. Folder changes are noticed with `fs.watch` plus a 60 s poll of file sizes and times.
+
+```ts
+interface OrcaStatus {
+  reachable: boolean;
+  checkedAt: ISOTime | ''; // last successful read; '' before Orca has answered
+  error: string; // plain sentence when the last read failed
+}
+interface BotJournalEntry {
+  date: string;
+  item: number | null;
+  status: string;
+  title: string;
+}
+interface BotSummary {
+  id: string; // Orca bot UUID = bot.json id
+  name: string;
+  agent: string;
+  paused: boolean;
+  folder: string; // '' when no folder has this id
+  openItems: Record<string, number>; // by status
+  newestJournal: BotJournalEntry | null;
+  liveSessions: number; // recorded sessions with a cwd inside the bot folder
+  lastActivityAt: ISOTime | '';
+}
+interface OrphanBotFolder {
+  folder: string;
+  name: string;
+  id: string;
+}
+interface BotsResponse {
+  bots: BotSummary[];
+  orphans: OrphanBotFolder[];
+  orca: OrcaStatus;
+}
+interface BotItemLink {
+  kind: string;
+  ref: string;
+  title: string;
+  state: string;
+  agent: string;
+}
+interface BotItem {
+  uid: string;
+  number: number;
+  title: string;
+  status: string;
+  doneMeans: string;
+  question: string;
+  waitingOn: string;
+  since: ISOTime;
+  updatedAt: ISOTime;
+  links: BotItemLink[];
+}
+interface BotFile {
+  path: string;
+  text: string;
+  truncated: boolean;
+}
+interface BotDetail {
+  bot: BotSummary;
+  role: BotFile | null; // SOUL.md
+  memory: BotFile[]; // MEMORY.md, then memory/**/*.md outside the journal
+  journal: BotJournalEntry[]; // newest first
+  skills: { name: string; description: string }[];
+  items: BotItem[]; // open items, needs-you first
+  orca: OrcaStatus;
+}
+```
+
+| Channel        | Request          | Success        | Errors and rules                                                                                                                           |
+| -------------- | ---------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `bots:list`    | `Empty`          | `BotsResponse` | Read-only. Live bots are the ones Orca lists; folders whose id Orca does not list are `orphans`. Before Orca has ever answered, all folders are bots and there are no orphans. |
+| `bots:get`     | `{ id: string }` | `BotDetail`    | `id` is a lowercase UUID. NOT_FOUND when neither Orca nor a folder has it. Orphan folders can be opened (no items).                         |
+| `bots:refresh` | `Empty`          | `BotsResponse` | Reads Orca now. A closed Orca is not an error: `orca.reachable` is false and cached data is returned.                                      |
+
+Event `bots:changed` `{ checkedAt: ISOTime | '' }` is sent after each Orca read (good or failed),
+after history backfill and when bot files change. The window then calls `bots:list` or `bots:get`.
+
+## Mistakes and proofs DTOs and channels
+
+Agents log mistakes and proofs with `agent-ops.exe --mistake` and `agent-ops.exe --proof`; the
+owner can also log, triage and withdraw a mistake in the Mistakes view. Both logs are append-only
+JSON Lines, one file per UTC month:
+
+- **Folder:** with the **Agent data folder** setting (`agentDataDir` in config.json and in
+  `Settings`/`SettingsPatch`, an absolute local path or `''`), `<agent data folder>/logs/mistakes`
+  and `<agent data folder>/logs/proofs`. The Agent data folder must already exist; it is never
+  created. Without the setting, `<data folder>/mistakes` and `<data folder>/proofs`. Tests inject
+  both folders. No folder or file on the way may be a link, and nothing is written elsewhere.
+- **Records:** a mistake is `kind: 'logged'`; a correction is a new record with `kind` `triaged`
+  (new cause, severity or a note), `fix-approved` or `withdrawn`, and `ref` naming the
+  logged mistake. Lines are never edited. A proof stores the path or URL only, never the file.
+- **Guards:** text that looks like a password, key or token is refused, every field is capped
+  (what 1,000, why 2,000, rule 1,000, note 1,000, ref 1,000 characters; 16 KiB per line, 8 MiB
+  per month file), and the same bot, item and cause within 10 minutes returns the existing ID.
+- **Causes (fixed):** `misread-request`, `wrong-assumption`, `skipped-verification`,
+  `incomplete-change`, `regression`, `stale-context`, `tool-misuse`, `rule-not-followed`,
+  `unclear-report`, `environment` (never blamed, never recurring), `other`.
+- **Recurring:** the same cause 3 or more times in 30 days (`cause-30d`); the same bot and cause
+  twice in 14 days (`bot-cause-14d`); a `ruleRef` naming a rule or skill that already exists in the
+  Agent data folder (`rule-exists`). Withdrawn mistakes and `environment` mistakes (not the
+  agent's fault) never count as recurring; environment mistakes still appear in the counts.
+
+```ts
+interface MistakeView {
+  id: string; // m-<uuid>
+  at: ISOTime;
+  bot: { id: string; name: string }; // id '' when only a name is known
+  agent: string;
+  cause: MistakeCause; // after the newest triage
+  severity: 'low' | 'medium' | 'high';
+  loggedCause: MistakeCause;
+  what: string;
+  why: string;
+  rule: string;
+  ruleRef: string; // 'rules/<file>.md' | 'skill:<name>' | ''
+  item: string; // '#42' | ''
+  afterDone: boolean;
+  foundBy: 'self' | 'owner' | 'other-bot' | 'test' | 'user';
+  cwd: string;
+  triaged: boolean;
+  withdrawn: boolean;
+  fixApproved: boolean;
+  notes: { at: ISOTime; kind: 'triaged' | 'fix-approved' | 'withdrawn'; text: string }[];
+  recurring: ('cause-30d' | 'bot-cause-14d' | 'rule-exists')[];
+}
+interface CauseGroup {
+  cause: MistakeCause;
+  thisWeek: number; // since Monday 00:00 local time
+  lastWeek: number;
+  last30Days: number;
+  recurring: boolean;
+}
+interface ProofView {
+  id: string; // p-<uuid>
+  at: ISOTime;
+  kind: 'test' | 'screenshot' | 'live-url' | 'review' | 'check' | 'other';
+  item: string; // '#42'
+  ref: string;
+  note: string;
+  bot: { id: string; name: string };
+}
+interface MistakesResponse {
+  folder: string;
+  agentDataFolder: boolean;
+  mistakes: MistakeView[]; // newest first, withdrawn included
+  groups: CauseGroup[];
+  proofs: ProofView[]; // newest first
+  generatedAt: ISOTime;
+  problems: string[];
+}
+```
+
+| Channel             | Request                                                                                                       | Response                                | Rule                                                                                                                         |
+| ------------------- | ------------------------------------------------------------------------------------------------------------- | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `mistakes:list`     | `Empty`                                                                                                       | `MistakesResponse`                      | Read-only. Reads the newest 13 month files of both logs.                                                                     |
+| `mistakes:log`      | `{ severity, cause, what, why, rule, bot?, item?, afterDone?, foundBy?, ruleRef? }`                            | `{ id: string; duplicate: boolean }`    | The owner logs by hand; `foundBy` defaults to `owner`. `bot` is a name or Orca ID matched against the Orca cache. Refuses secrets. |
+| `mistakes:triage`   | `{ id: string; cause?; severity?; note? }`                                                                    | `{ id: string }`                        | Appends a `triaged` record. Needs a change or a note; the mistake must exist and not be withdrawn.                            |
+| `mistakes:withdraw` | `{ id: string; note? }`                                                                                       | `{ id: string }`                        | Appends a `withdrawn` record.                                                                                                |
+
+Writes go through the busy gate. Input problems are `INVALID_REQUEST` with a plain sentence; file
+problems are `IO_ERROR`. Event `mistakes:changed` `{ at: ISOTime }` is sent when a log file
+changes (checked about every second, so an agent's record shows within 2 s); the window then calls
+`mistakes:list`.
+
+Command line (no window, no lock, exit code 0 or 1, messages on stderr):
+
+```text
+agent-ops.exe --mistake --severity low|medium|high --cause <cause> --what "..." --why "..." --rule "..."
+  [--bot <name or ID>] [--item 42] [--after-done] [--found-by self|owner|other-bot|test|user]
+  [--rule-ref rules/<file>.md|skill:<name>] [--agent <name>]      -> prints m-<uuid>
+agent-ops.exe --mistake --show [--bot X] [--days 30]
+agent-ops.exe --mistake --causes
+agent-ops.exe --mistake --withdraw m-<uuid> [--note "..."]
+agent-ops.exe --proof --item 42 --kind <kind> --ref "<path or URL>" [--note "..."] [--bot X]  -> prints p-<uuid>
+agent-ops.exe --proof --show --item 42
+```
+
+Without `--bot`, the bot comes from `bot.json` when the command runs inside a bot folder (the
+installed app looks under the home folder; development only with `AGENT_OPS_ORCA_HOME`).
+
+## Today (no new channels)
+
+The Today view adds no IPC. The window combines what it already reads: `state:get` (plans and
+`stale`), `bots:list` plus `bots:get` per bot (open items and their worker links),
+`sessions:list` and `mistakes:list`. It refetches on `bots:changed`, `mistakes:changed` and
+`state:changed`, and polls sessions every 15 s like the Sessions view. The rules live in the
+pure function `buildToday` (`src/renderer/today.ts`): an item is closed when its status is
+`done` or `canceled` and never shows; stuck means in progress with no event for more than 24 h
+(`updatedAt`; not on a paused bot), waiting for more than 3 days (`since`), a dispatch link `failed`,
+`stopped` or `missing` with no later dispatch link that did not fail, or a plan that is not Done and is Blocked or stale. Needs you lists `needs_you`
+items with their question, plans whose status starts "Waiting for owner", sessions in the
+`waiting` state and high-severity mistakes from the last 7 days that are not triaged or withdrawn.
+
+## Rules & skills catalog DTOs and channels
+
+The catalog (`src/main/modules/catalog/`) reads every rule and skill file an
+agent can load and counts each real file once. Sources: `~/.claude/rules`,
+`~/.claude/skills` (including `synced/`), each Orca profile's `home/rules` and
+`home/skills` (junctions to `~/.claude`, so de-duplicated by real path), each
+bot folder's `skills/`, `%APPDATA%/orca/bot-linked-skills/<botId>/skills` and
+the agent-skills folder (`rules/`, `skills/`, `bots/<bot>/skills/`). The
+agent-skills folder is `AGENT_OPS_SKILLS_DIR` or `agent-skills` next to the
+Tasks folder; a relative `AGENT_OPS_SKILLS_DIR` is taken from the home folder.
+Only `SKILL.md` and rule `*.md` files are opened (at most 256 KiB, never hidden,
+README or secret-like names). The name is checked as found and again after links
+are followed; a file that is itself a link is refused, and its real path must lie
+inside the real folder of a catalog root. Folder junctions on the way are
+allowed. Hard links cannot be told apart from ordinary files, so only the name
+filter guards them. At most 2000 files are read (agent-skills first) and the
+`synced/` walk visits at most 2000 folders and skips `node_modules`; `capped`
+says when files were left out. Git is called with three fixed argument lists
+inside agent-skills, each after `-c core.fsmonitor=false`,
+`-c core.untrackedCache=false`, `-c log.showSignature=false` and
+`-c core.quotePath=false`: `rev-parse --show-toplevel`,
+`status --porcelain=v1 -z --untracked-files=all -- .` and
+`log -n 2000 --format=%x1e%cI%x1f%s --name-only -- .`. Git flags stay off
+unless the repository root is the agent-skills folder or the folder above it.
+Only the installed app, or development with `AGENT_OPS_ORCA_HOME`, reads the
+real home folder and calls git; tests and smoke never do.
+
+```ts
+interface CatalogItem {
+  id: string; // 16 hex characters of a real-path hash
+  name: string;
+  kind: 'rule' | 'skill';
+  description: string;
+  version: string; // front matter version: or agent-ops-skill:, or ''
+  hash: string; // first 12 hex of SHA-256
+  realPath: string;
+  locations: { source: string; label: string; path: string }[];
+  usedBy: string[]; // "Claude Code", "Orca profile 1a2b3c4d", "Bot <name>"
+  lastChanged: ISOTime | ''; // commit time in agent-skills, else file time
+  lastReason: string; // CHANGELOG reason or commit subject
+  inRepo: boolean;
+  flags: {
+    duplicate: 'same' | 'differs' | null; // same name and kind, other real path
+    outdated: string | null; // "v5; newest is v6", also against the app's task-plan
+    changedOutsideGit: boolean; // uncommitted edits in agent-skills
+    notInRepo: boolean; // loaded from a folder not linked to agent-skills (synced/ excluded)
+    notLinked: boolean; // in agent-skills, but no agent folder loads it
+  };
+}
+interface CatalogResponse {
+  items: CatalogItem[];
+  agentSkills: { dir: string; found: boolean; git: boolean; error: string };
+  capped: boolean; // the 2000-file cap was hit; some files are not shown
+  readAt: ISOTime;
+}
+interface CatalogContent {
+  id: string;
+  path: string;
+  text: string;
+  truncated: boolean;
+}
+```
+
+| Channel           | Request          | Success           | Errors and rules                                                                                           |
+| ----------------- | ---------------- | ----------------- | ---------------------------------------------------------------------------------------------------------- |
+| `catalog:list`    | `Empty`          | `CatalogResponse` | Read-only. Served from a 15 s cache. A missing agent-skills folder or failed git is not an error.          |
+| `catalog:refresh` | `Empty`          | `CatalogResponse` | Reads again now.                                                                                           |
+| `catalog:get`     | `{ id: string }` | `CatalogContent`  | `id` is 16 lowercase hex characters from the last read. NOT_FOUND when unknown. Never takes a path.        |
+
+`shell:open-folder` also accepts `{ target: 'catalog', id }`: main resolves the
+folder from its own last catalog read, and the path policy allows only those folders.
+
+### MCP servers
+
+The MCP servers section of Rules & skills reads the config files directly and starts nothing:
+`~/.claude.json` (user and per-project servers), each Orca profile's `.claude.json`, `.mcp.json` in
+known folders (Settings workspaces, Claude and Codex projects, bot folders), Claude Code plugins
+(`installed_plugins.json`, each plugin's `.mcp.json` or `plugin.json`, enabled by `settings.json`),
+`mcp-needs-auth-cache.json` names for **Needs sign-in**, and Codex `config.toml` (`~/.codex` and Orca's
+Codex home). Files are narrowed while they stream through the parser: only the server name, scope,
+file, transport, the command's program name or the URL host, and the names of inline values that
+look like secrets (`env API_TOKEN`, `args --api-key`, `url user info`) are kept. Env values, headers,
+arguments and URL credentials never reach the window, a log or the cache. JSON over 1 MiB (32 MiB
+for `.claude.json`) or TOML over 1 MiB is skipped with a fixed note; malformed files get a fixed note.
+
+The approved list is `mcp/servers.json` in the catalog's agent-skills folder (`AGENT_OPS_SKILLS_DIR`,
+or `agent-skills` next to the Tasks folder). **Missing** is flagged only for bots an approved server's
+`whoShouldHaveIt` names (bot name, id, folder, `agent:<agent>` or `*`).
+
+The Orca check (`orca bot tools --bot <uuid> --json`) starts every MCP server that bot has and takes
+about 40 s, so it runs only on `mcp:check` for one bot, one at a time. Orca's output is narrowed while
+it streams (names, own or inherited, plugin, transport and a fixed problem category); results are
+cached in `<dataDir>/mcp/cache.json`, capped at 256 KiB like the approved list.
+
+```ts
+interface McpApprovedServer { name: string; type: 'command' | 'url' | null; scope: 'user' | 'plugin'; purpose: string; whoShouldHaveIt: string[] }
+interface McpServer { id: string; name: string; plugin: string; fullName: string; scope: 'user' | 'project' | 'plugin' | 'codex'; where: string; file: string; project: string; transport: 'command' | 'url' | 'plugin' | null; target: string; usedBy: string[]; bots: string[]; approved: boolean; disabled: boolean; needsSignIn: boolean; secrets: string[]; inGitRepo: boolean }
+interface McpTokenWarning { file: string; keys: string[] }
+interface McpBotServer { name: string; source: 'own' | 'inherited'; plugin: boolean; type: 'command' | 'url' | null; approved: boolean; problem: 'sign-in' | 'not-starting' | '' }
+interface McpBot { id: string; name: string; agent: string; servers: string[]; missing: string[]; checkedAt: ISOTime | ''; error: string; checked: McpBotServer[] }
+interface McpResponse { servers: McpServer[]; approved: McpApprovedServer[]; approvedError: string; warnings: McpTokenWarning[]; notes: { file: string; error: string }[]; files: string[]; bots: McpBot[]; checking: string; orca: OrcaStatus; readAt: ISOTime }
+```
+
+| Channel     | Request          | Success       | Errors and rules |
+| ----------- | ---------------- | ------------- | ---------------- |
+| `mcp:list`  | `Empty`          | `McpResponse` | Read-only; reads the config files again. Never calls Orca. |
+| `mcp:check` | `{ id: BotUuid }` | `McpResponse` | Starts the Orca check for one bot Orca lists and returns at once with `checking` set to its id; ignored while another check runs. A failed check keeps the last answer and sets `error`. |
+
+Event `mcp:changed` `{ checking: boolean }` is sent when a check starts and when it ends.
+
+### Backup (Settings > Backup)
+
+A run backs up the one private repo. It (1) copies each bot folder's `SOUL.md`, `MEMORY.md` and
+`memory/**/*.md` into `<Agent data folder>/bots/<bot folder>/memory-copy/`, (2) commits only the
+Agent data folder and (3) pushes only when `gh repo view github.com/<owner>/<name> --json isPrivate,visibility`
+says origin is PRIVATE (`GH_HOST` and `GH_REPO` are dropped from gh's environment). The rules live
+in `src/main/modules/backup/rules.ts`: the
+allowlist above, no links or hard links followed or written, 1 MiB per file, strict UTF-8 or
+BOM-marked UTF-16. A file named `.env*`, `*.pem` (and other key files), `id_rsa`, `keys`, `credentials`,
+`secrets` or `tokens` (as the whole name, any extension), `settings*.json`, `.claude.json`, `auth.json`,
+`.mcp.json`, `.npmrc`, `.netrc` or a transcript is never copied or committed anywhere; only the file
+name is checked, so a skill or rule about tokens or secrets is still backed up. Bot memory (the copy
+step and `bots/*/memory-copy`) also refuses any name or folder containing credential, secret, token,
+password or keys, and under `bots/` also `webhook-calls`, `lark-inbox` and `tools`. Every
+copied or committed file is checked with the backup's secret pattern (including the Vietnamese
+`mật khẩu:` and `mk:` labels) and the mistakes module's `looksSecret`; a match of either is skipped and
+reported as "possible secret". JavaScript has no regex match timeout; every
+alternative is bounded per starting position and the text is at most 1 MiB. Copies whose source file
+is gone are removed.
+
+Paths come from settings, never from the window: the Agent data folder is the `agentDataDir`
+setting and must already exist; its git root must be that folder or the folder just above it. Bot
+folders are `<home>/.orca/bots` of the home folder the catalog reads. Before copying and again before
+committing, the run is refused on a detached HEAD (`symbolic-ref -q HEAD`) or while
+`rebase-merge`, `rebase-apply`, `MERGE_HEAD`, `CHERRY_PICK_HEAD`, `REVERT_HEAD` or `BISECT_LOG` exists
+(`rev-parse --git-path`), so a backup commit never lands inside the owner's rebase or merge. Git runs
+with fixed argument lists, no shell, `GIT_SAFE_CONFIG` plus `commit.gpgSign=false`,
+`--literal-pathspecs` and `core.hooksPath=<dataDir>/backup/no-hooks` (an empty folder made fresh for
+each run), so the repository's own hooks never run during an unattended backup; push runs with
+`GCM_INTERACTIVE=never` and `GIT_TERMINAL_PROMPT=0`. The commit is `commit --only` with a pathspec
+file listing the checked paths under the Agent data folder, so other staged work (for example
+`app/`) is never committed. Untracked files are first added with `--intent-to-add` and reset again if
+the commit fails. Writes (add, commit, reset, push) are never killed by closing or an update install;
+only their time limit stops them. A run with no change makes no commit, and pushes only when the
+branch is ahead of its upstream. `git push origin HEAD` pushes the checked-out branch, with any other
+unpushed commits on it, and runs only after the GitHub check; every push URL of origin
+(`remote get-url --push --all`, which is what `git push` uses) must be that same GitHub repository,
+otherwise the push is refused.
+
+The backup is available only when main passes git and gh runners (the installed app, or development
+with `AGENT_OPS_ORCA_HOME`); the daily run is on only in the installed app: two minutes after start,
+then every 30 minutes it runs when the last run started 24 hours ago or more, or when the last run
+stopped with an error or a failed push 25 minutes ago or more. Before an update installs no new run
+starts and a running one stops after its current git step. The last run is written atomically to
+`<dataDir>/backup/last-run.json`. Tests use temp repositories, a bare remote and a fake `gh`.
+```ts
+interface BackupSkip { path: string; reason: string } // path relative to the Agent data folder
+type BackupPushState = 'pushed' | 'refused' | 'failed' | 'nothing' | 'skipped';
+interface BackupRun { trigger: 'manual' | 'daily'; startedAt: ISOTime; finishedAt: ISOTime; bots: number; copied: number; unchanged: number; removed: number; skipped: BackupSkip[]; skippedTotal: number; commit: string; committedFiles: number; push: BackupPushState; pushMessage: string; error: string }
+interface BackupStatus { available: boolean; reason: string; folder: string; botsFolder: string; daily: boolean; running: boolean; lastRun: BackupRun | null; nextRunAt: ISOTime | '' }
+```
+
+| Channel      | Request | Success        | Errors and rules |
+| ------------ | ------- | -------------- | ---------------- |
+| `backup:get` | `Empty` | `BackupStatus` | Read-only. |
+| `backup:run` | `Empty` | `BackupStatus` | Starts a run and returns at once with `running: true`; joins a run already going. `UNAVAILABLE` with the reason when backup is off or the Agent data folder is not set. Takes no path. |
+
+Event `backup:changed` `{ running: boolean }` is sent when a run starts and when it ends.
+
+## Weekly scorecard DTOs and channels
+
+The scorecard (`src/main/modules/scorecard/`) gives one row per bot for a calendar week (Monday
+00:00 to Monday 00:00, local time, the same rule as the Mistakes view and the Orca plugin), next
+to the week before. It reads only what Agent Ops already keeps: the Orca cache (items, their
+cached status events and worker links), the mistake and proof logs, and bot journals through the
+bot-folder allowlist. The metric math is pure (`metrics.ts`) and tested on synthetic data:
+
+- **Done / canceled:** an item counts in the week of a status event that moved it to `done`
+  (`canceled`/`cancelled`); with no such event cached, an item that is done now counts in the week
+  of its `closedAt`. **Opened:** `createdAt` in the week. **Journal done:** `done` journal lines
+  that week, shown only when it differs.
+- **Median cycle time:** hours from `createdAt` to done, over the week's done items.
+- **Needed you:** `needs_you` periods (from the status event that set `needs_you` to the next status
+  event, or now) that started in the week, and hours spent in `needs_you` inside the week.
+- **Worker failures:** dispatch links `failed`, `stopped` or `missing`. Links carry no time, so
+  they count in the week the item closed, or last changed while open.
+- **Right first time:** done items with no mistake logged against their item number (withdrawn and
+  `environment` mistakes left out) and no failed worker. **Proof:** done items with at least one
+  proof record. Both are percentages, `null` with no done item, and the window shows "mistakes
+  logged" next to every rate.
+- **Redone:** mistakes logged that week with `afterDone`. **Top causes:** the 3 most frequent
+  causes that week (`environment` left out) with up to 2 newest examples each.
+- **Readiness:** "Ready for more" when, over the last 2 finished weeks, every week has at least
+  `minDonePerWeek` done tasks, right first time and proof meet their percentages (over both weeks
+  together) and there are at most `maxHighSeverity` high-severity mistakes; otherwise "Stabilize
+  first" with one sentence per failed threshold. The thresholds are the `readiness` setting
+  (`Settings.readiness`, `SettingsPatch.readiness`, `readiness` in config.json; whole numbers 0 to
+  100; defaults 5, 80, 90, 0 are not saved; a bad saved value falls back to its default).
+- **Rows:** every bot Orca lists, then bots that appear only in that week's mistakes
+  (`inOrca: false`). Mistakes with no bot are reported in `problems`. A bot filter that matches no
+  row is `INVALID_REQUEST`.
+- Rates are compared unrounded; a reason shows one decimal when the rate is within 1 of its
+  threshold. With no task done in the 2 weeks a bot is never Ready, even with a threshold of 0.
+
+**Frozen snapshots:** `<agent data folder>/logs/scorecards/YYYY-Www.json` (without the setting,
+`<data folder>/scorecards`). A finished week stays live and "not final" for 7 days after it ends, so
+mistakes and proofs logged late still count. It is frozen the first time it is read once the grace
+period is over, Orca was read after the grace period (and at most 28 days after the week ended) and
+every cached item's event history has been read up to its newest event. The snapshot is written
+atomically (a temporary file, then a link or rename into place); a valid snapshot is never
+rewritten and a damaged one is replaced. Later reads use the snapshot. Orca lists at most 100 items
+per bot: when a bot hit that limit and its oldest cached closed item changed after the week
+started, the week names that bot in `partialBots` (kept in the snapshot) and a note says older
+tasks may be missing. Older weeks without a snapshot are computed from what the cache still holds,
+with a note.
+
+**Approve a fix** (owner action): writes `drafts/fix-<date>-<rule>-<id>.md` in the Agent data folder
+(without the setting, `<data folder>/drafts`) and appends a `fix-approved` correction with
+`note` (the rule), `ruleRef` and `draft` (file name) to the mistake log. Nothing else is written,
+and nothing is sent: **Copy message for bot** only writes the clipboard. A fix shows as applied
+once the Rules & skills catalog has a rule (`rules/<name>.md`) or skill (`skill:<name>`) of that
+name with a known change time at or after the approval. A match in agent-skills wins; a match
+elsewhere is still applied and `appliedWhere` names its place. The draft is created first and
+removed again if the record cannot be appended; approvals run one at a time and re-check the log,
+so a mistake gets at most one approved fix.
+
+```ts
+interface ReadinessThresholds { minDonePerWeek: number; rightFirstTime: number; proofRate: number; maxHighSeverity: number }
+interface ScorecardExample { id: string; what: string; item: string; severity: Severity; rule: string; ruleRef: string; fixApproved: boolean }
+interface ScorecardCause { cause: MistakeCause; count: number; examples: ScorecardExample[] }
+interface BotWeekMetrics {
+  done: number; canceled: number; opened: number;
+  medianCycleHours: number | null;
+  needsYouTimes: number; needsYouHours: number;
+  workerFailures: number;
+  rightFirstTimeCount: number; rightFirstTime: number | null; // percent
+  proven: number; proofRate: number | null; // percent
+  redone: number; mistakesLogged: number; highSeverity: number;
+  topCauses: ScorecardCause[];
+  journalDone: number | null; // null without a bot folder
+  doneItems: number[]; unproven: number[];
+}
+interface ScorecardWeek { id: string; start: ISOTime; end: ISOTime; complete: boolean; frozen: boolean; frozenAt: ISOTime | ''; partialBots: string[] }
+interface Readiness { state: 'ready' | 'stabilize'; reasons: string[]; weeks: string[] }
+interface ScorecardRow { bot: { id: string; name: string }; inOrca: boolean; week: BotWeekMetrics; previous: BotWeekMetrics; readiness: Readiness }
+interface ScorecardFix { id: string; at: ISOTime; mistake: string; bot: { id: string; name: string }; cause: MistakeCause; item: string; ruleRef: string; rule: string; draft: string; applied: boolean; appliedAt: ISOTime | ''; appliedWhere: string; message: string }
+interface ScorecardResponse { week: ScorecardWeek; previous: ScorecardWeek; rows: ScorecardRow[]; thresholds: ReadinessThresholds; readinessWeeks: string[]; fixes: ScorecardFix[]; weeks: string[]; orcaCheckedAt: ISOTime | ''; folder: string; draftsFolder: string; generatedAt: ISOTime; problems: string[] }
+```
+
+| Channel                  | Request                                          | Success             | Errors and rules |
+| ------------------------ | ------------------------------------------------ | ------------------- | ---------------- |
+| `scorecard:get`          | `{ week?: 'this' \| 'last' \| 'YYYY-Www' }`      | `ScorecardResponse` | Reads; may create the frozen snapshot of a finished week. `INVALID_REQUEST` for a week that is not valid or has not started. |
+| `scorecard:approve-fix`  | `{ mistake: m-<uuid>; ruleRef: string; rule: string }` | `ScorecardFix` | Owner action through the busy gate. `ruleRef` is `rules/<file>.md` or `skill:<name>`; the rule is at most 1,000 characters and refused when it looks like a secret. `INVALID_REQUEST` for an unknown or withdrawn mistake or a second approval; `IO_ERROR` when the Agent data folder is missing. Sends `mistakes:changed`. |
+| `scorecard:copy-message` | `{ id: m-<uuid> }` (the fix-approved record)     | `{ copied: true }`  | Writes the fix's message to the clipboard; never sends it. `NOT_FOUND` for an unknown fix. |
+
+Command line, for the Monday review automation (no window, no lock, exit code 0 or 1, messages on
+stderr; the app schedules nothing):
+
+```text
+agent-ops.exe --scorecard [--week this|last|2026-W50] [--bot <name or ID>] [--format text|json]
+```
+
+It prints the same scorecard (JSON leaves out the clipboard message) and may freeze a finished
+week, like `scorecard:get`. With a home folder (the installed app, or development with
+`AGENT_OPS_ORCA_HOME`) it also runs a read-only Rules & skills catalog scan, so approved fixes show
+as applied. A `--bot` with no row exits 1.
+
+## Suggestions DTOs and channels
+
+Repeated work that no skill covers yet. Main reads done items closed in the last 30 days from the
+Orca cache (`<dataDir>/orca/cache.json`, all bots), plans changed in the last 30 days from the
+ledger, skills from the Rules & skills catalog and proofs from the proof log. Grouping is pure
+(`src/main/modules/suggestions/group.ts`): titles become words (accents folded like the window's
+`fold()`, lower case for matching; numbers, one-letter, over-40-letter and a few English and
+Vietnamese filler words left out), neighbouring words make word pairs, and the pair shared by the
+most different items (or plans) starts a group that grows into the longest phrase they all share.
+An item joins only when that phrase covers at least a third of its own pairs, and each item is in
+one suggestion at most. A smaller group with a longer phrase mostly inside a bigger one ("send
+weekly sales report march" inside "send weekly sales report") is a **variant**: it is listed under
+the bigger suggestion (`variants`) and counts once toward the cap. It is a suggestion of its own,
+taken first, only when it holds at least a quarter of the bigger group or the bigger phrase is
+generic (2 words or fewer), and not when another group with a specific phrase would list it as a
+variant. Dismissing a suggestion, or a skill covering it, hides its variants too. The topic keeps
+at most 12 words and its key at most 190 characters; it is the whole phrase as most titles wrote it
+(`SKU`, `Báo cáo`), never mixed word by word. A group
+of 3 or more becomes a suggestion unless a catalog skill's name shares a word pair with it, every
+word of a skill name of 2 or more words is in it, or a skill's description holds half of its
+pairs; a skipped (matched or dismissed) group takes no items, and the 30-suggestion cap counts
+only shown suggestions. Proofs are attached when both the item number and the bot (Orca ID, else
+name) match. 8000 titles group in well under a second on the main process.
+The only writes: **Dismiss** stores the topic in
+`<dataDir>/suggestions/dismissed.json` (written atomically; hidden for 90 days, also any longer or
+shorter form of it), and **Make a skill** creates `<dataDir>/drafts/skills/<name>/SKILL.md`, built
+from the items' cleaned titles, done-means and proofs. The window sends only the suggestion key and
+a skill name; main finds the suggestion again, checks the name (a-z, 0-9 and single dashes, at most
+64, no device names), refuses links on every folder below the data folder, checks the real folder
+stays inside the data folder, writes a temporary file and hard-links it into place (`wx` copy on
+drives without links), so a draft appears whole and an existing draft is never replaced
+(`created: false`, nothing written). A corrupt `dismissed.json` is copied to
+`dismissed.json.<UTC time>.bad` before the next Dismiss replaces it, and `problems` says so. Text that looks like a secret is left out. "Copy message for
+bot" only copies text to the clipboard; the app never sends anything.
+
+```ts
+interface SuggestionProof { kind: ProofKind; ref: string; note: string }
+interface SuggestionSource { kind: 'item' | 'plan'; ref: string; title: string; owner: string; at: ISOTime; doneMeans: string; proofs: SuggestionProof[] }
+interface SuggestionVariant { key: string; topic: string; refs: string[] }
+interface Suggestion { key: string; topic: string; from: 'items' | 'plans'; sources: SuggestionSource[]; variants: SuggestionVariant[]; text: string; name: string; draft: string }
+interface SuggestionDismissal { key: string; topic: string; at: ISOTime; until: ISOTime }
+interface SuggestionsResponse { suggestions: Suggestion[]; dismissed: SuggestionDismissal[]; looked: { items: number; plans: number; skills: number; days: number }; draftsDir: string; orcaCheckedAt: ISOTime | ''; problems: string[]; generatedAt: ISOTime }
+interface SuggestionMakeRequest { key: string; name: string }
+interface SuggestionMakeResult { name: string; path: string; created: boolean; message: string }
+```
+
+| Channel               | Request                 | Success                | Errors and rules |
+| --------------------- | ----------------------- | ---------------------- | ---------------- |
+| `suggestions:list`    | `Empty`                 | `SuggestionsResponse`  | Read-only. Inputs that cannot be read are left out and named in `problems`. |
+| `suggestions:dismiss` | `{ key }`               | `SuggestionsResponse`  | `key` is a-z words separated by single spaces, at most 200 bytes. INVALID_REQUEST when the suggestion is no longer shown. Busy gate. |
+| `suggestions:restore` | `{ key }`               | `SuggestionsResponse`  | Removes the dismissal; nothing happens when there is none. Busy gate. |
+| `suggestions:make`    | `SuggestionMakeRequest` | `SuggestionMakeResult` | INVALID_REQUEST for a name that is not a-z, 0-9 and single dashes, a suggestion no longer shown, or a link below the data folder. Never a path from the window. Busy gate. |
+
+Command line for the Monday automation: `agent-ops.exe --suggestions [--format text|json]`, in
+the same headless command mode as `--mistake` (no lock, no window). It reads the Orca cache and the
+plan overview the app last saved, the catalog (the real home only in the installed app), the proof
+log and the dismissals, and writes nothing. Text lists one `Make a skill for: …` line per
+suggestion; JSON is `SuggestionsResponse`. Exit code 1 with a plain message for other options.
+
 ## Main-to-renderer events and resynchronization
 
 ```ts
@@ -639,6 +1176,10 @@ interface EventMap {
   'state:changed': { generation: number };
   'settings:changed': Settings;
   'updates:changed': UpdateState;
+  'bots:changed': { checkedAt: ISOTime | '' };
+  'mistakes:changed': { at: ISOTime };
+  'mcp:changed': { checking: boolean };
+  'backup:changed': { running: boolean };
   'app:activate': {
     plan: PlanKey | null;
     route: 'overview' | 'plan' | 'settings';

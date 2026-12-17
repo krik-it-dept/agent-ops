@@ -4,7 +4,6 @@ import type { Activity } from '../../../shared/contracts';
 export interface LedgerConfiguration extends CollectConfig {
   projects: Project[];
   setupRequired?: boolean;
-  planArchive?: Record<string, boolean>;
   warnings?: string[];
 }
 export interface ActivitySnapshot {
@@ -50,7 +49,6 @@ export interface LedgerState {
   }[];
   warnings: string[];
   crash: null;
-  planArchive: Record<string, boolean> | null;
 }
 export type Collector = (
   config: CollectConfig,

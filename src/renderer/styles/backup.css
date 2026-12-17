@@ -1,0 +1,130 @@
+/* Settings > Backup. It reuses the catalog's flat stats, plain table card and
+   soft pills (polish.css); only the layout around them lives here. Loads
+   after polish.css. */
+
+.backup-view {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+.backup-view > p {
+  margin: 0;
+  max-width: 72ch;
+}
+.backup-view .settings-card {
+  margin: 0;
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-card);
+}
+.backup-view .setting-row {
+  padding-top: 8px;
+}
+.backup-view .setting-row > button {
+  flex: none;
+  min-width: 128px;
+}
+
+.backup-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 16px;
+  margin: 0;
+  font-size: var(--text-sm);
+}
+.backup-facts dt {
+  color: var(--muted-fg);
+}
+.backup-facts dd {
+  margin: 0;
+  min-width: 0;
+}
+.backup-facts code {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--panel-accent);
+  font-size: 12px;
+}
+.backup-folders {
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.backup-last {
+  display: grid;
+  gap: 16px;
+  padding: 20px 24px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--card);
+  box-shadow: var(--shadow-card);
+}
+.backup-last-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.backup-last-head h3 {
+  margin: 0;
+}
+.backup-last-head .pill {
+  background: var(--panel-accent);
+  color: color-mix(in srgb, var(--fg) 75%, var(--muted-fg));
+}
+.backup-last-head small {
+  margin-left: auto;
+  font-size: 12px;
+}
+.backup-last .session-error {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--warning-text) 12%, transparent);
+  color: var(--warning-text);
+  font-weight: 500;
+}
+.backup-stats {
+  margin: 0;
+  box-shadow: none;
+}
+
+.backup-push {
+  background: var(--panel-accent);
+  color: color-mix(in srgb, var(--fg) 75%, var(--muted-fg));
+}
+.backup-push-pushed {
+  background: color-mix(in srgb, var(--success) 14%, transparent);
+  color: var(--success);
+}
+.backup-push-refused,
+.backup-push-failed {
+  background: color-mix(in srgb, var(--warning-text) 14%, transparent);
+  color: var(--warning-text);
+}
+
+.backup-skipped {
+  display: grid;
+  gap: 8px;
+}
+.backup-skipped h4 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.backup-skipped .catalog-table-wrap {
+  box-shadow: none;
+}
+.backup-table td {
+  vertical-align: middle;
+}
+.backup-table td:first-child {
+  white-space: normal;
+}
+.backup-table :is(th, td):last-child {
+  width: 1%;
+  min-width: 0;
+  white-space: nowrap;
+}
+.backup-table .catalog-flag {
+  white-space: nowrap;
+}

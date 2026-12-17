@@ -21,6 +21,9 @@ import {
   type Repo,
 } from './overview';
 import { parseMarkdown } from './parse';
+import { pathKey } from '../../lib/safe-io/paths';
+import { isRegisteredTaskList, readRepoTaskList } from './repo-task-lists';
+import type { TaskListSource } from '../../../shared/contracts';
 import { attachRuns } from '../runs/read';
 
 export interface Project {
@@ -33,6 +36,7 @@ export interface Project {
 export interface CollectConfig {
   projects?: readonly Project[];
   tasksDir?: string;
+  readOnlyTaskSources?: readonly TaskListSource[];
   /** The folder of agent run reports; their runs are attached to the plans. */
   runsDir?: string;
 }
@@ -149,6 +153,9 @@ export async function collectOverview(
         ? 'Folder not found.'
         : `Folder cannot be opened (${errorCode(error)}).`;
   };
+  const readOnlyPaths = new Set(
+    config.readOnlyTaskSources?.map((source) => pathKey(source.path)),
+  );
   const read = async (
     project: string,
     repo: string,
@@ -156,6 +163,11 @@ export async function collectOverview(
     name: string,
   ): Promise<Plan | undefined> => {
     checkAbort(signal);
+    if (
+      readOnlyPaths.has(pathKey(file)) ||
+      (await isRegisteredTaskList(file, config.readOnlyTaskSources))
+    )
+      return;
     const problem = (kind: DiagnosticKind, message: string): void =>
       diag(project, repo, name, file, kind, message);
     let info;
@@ -343,6 +355,11 @@ export async function collectOverview(
       }
     }
     out.projects.push(result);
+  }
+  for (const source of config.readOnlyTaskSources ?? []) {
+    checkAbort(signal);
+    const plan = await readRepoTaskList(source, signal);
+    if (plan) out.plans.push(plan);
   }
   await gitDetails(out.repos, options.git, signal, options.gitTimeoutMs);
   checkAbort(signal);

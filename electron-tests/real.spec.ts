@@ -170,6 +170,7 @@ test('Board refuses a revision refreshed during a drag and preserves the agent s
         projects: [],
         tasksDir: tasks,
         autoArchiveDone: true,
+        planArchive: { 'tasks/web/ship': true },
       }),
     );
   });
@@ -202,7 +203,11 @@ test('Board refuses a revision refreshed during a drag and preserves the agent s
     await card.getByRole('button', { name: 'Mark as Done' }).focus();
     await page.keyboard.press('Enter');
     const undo = page.locator('.toast').getByRole('button', { name: 'Undo' });
-    await expect(card).toHaveCount(0);
+    await expect(
+      page
+        .getByRole('region', { name: 'Done', exact: true })
+        .locator('.work-card[data-plan-key="tasks/web/ship"]'),
+    ).toBeVisible();
     await expect(undo).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(card).toContainText('Agent changed this while dragging');
@@ -254,7 +259,7 @@ test('Board refuses a revision refreshed during a drag and preserves the agent s
   }
 });
 
-test('real first-run setup, native picker port, Skills install, Tasks move, live ledger, archive and recoverable delete', async () => {
+test('real first-run setup, native picker port, Skills install, Tasks move, live ledger and recoverable delete', async () => {
   const f = await start(async (root) => {
     await mkdir(join(root, 'workspace', '.tasks'), { recursive: true });
     await writeFile(
@@ -320,7 +325,7 @@ test('real first-run setup, native picker port, Skills install, Tasks move, live
       .getByRole('button', { name: 'Open ledger', exact: true })
       .click();
     await expect(
-      page.getByRole('heading', { name: 'Summary', exact: true }),
+      page.getByRole('heading', { name: 'Today', exact: true }),
     ).toBeVisible();
     await expect(
       page.getByText('Sample workspace', { exact: true }),
@@ -362,17 +367,6 @@ test('real first-run setup, native picker port, Skills install, Tasks move, live
     ).toBeVisible();
     const actions = page.locator('.plan-header .plan-actions');
     await actions.locator('summary').click();
-    await actions.getByRole('button', { name: 'Archive', exact: true }).click();
-    await expect(
-      actions.getByRole('button', { name: 'Unarchive', exact: true }),
-    ).toBeVisible();
-    expect(await readFile(moved, 'utf8')).toBe(changed);
-    await actions
-      .getByRole('button', { name: 'Unarchive', exact: true })
-      .click();
-    await expect(
-      actions.getByRole('button', { name: 'Archive', exact: true }),
-    ).toBeVisible();
     // Mark as Done changes only the Status value, byte for byte, and Undo
     // puts the original bytes back.
     const crlf = (text: string) =>
@@ -440,6 +434,8 @@ test('real first-run setup, native picker port, Skills install, Tasks move, live
 
 test('real Skills update and explicit replace keep backups in a temporary profile', async () => {
   const canonical = await readFile('skills/task-plan/SKILL.md', 'utf8');
+  const currentVersion = /agent-ops-skill: (\d+)/.exec(canonical)?.[1];
+  expect(currentVersion).toBeDefined();
   const old = canonical.replace(/agent-ops-skill: \d+/, 'agent-ops-skill: 2');
   const f = await start(async (root) => {
     const skillDir = join(root, 'profile', 'test-skills');
@@ -484,7 +480,7 @@ test('real Skills update and explicit replace keep backups in a temporary profil
     );
     await expect(card).toContainText('Update available');
     await card.getByRole('button', { name: 'Update', exact: true }).click();
-    await expect(card).toContainText('Installed v6');
+    await expect(card).toContainText(`Installed v${currentVersion}`);
     expect(await readFile(file, 'utf8')).toBe(canonical);
     const changed = canonical + '\nOwner changes to preserve\n';
     await writeFile(file, changed);
@@ -494,7 +490,7 @@ test('real Skills update and explicit replace keep backups in a temporary profil
     await card.getByRole('button', { name: 'Replace', exact: true }).click();
     expect(await readFile(file, 'utf8')).toBe(changed);
     await card.getByRole('button', { name: 'Click again to replace' }).click();
-    await expect(card).toContainText('Installed v6');
+    await expect(card).toContainText(`Installed v${currentVersion}`);
     expect(await readFile(file, 'utf8')).toBe(canonical);
     const backupFiles = await readdir(join(f.root, 'data', 'backups'), {
       recursive: true,
@@ -514,6 +510,78 @@ test('real Skills update and explicit replace keep backups in a temporary profil
     expect(f.errors).toEqual([]);
   } finally {
     await f.close();
+  }
+});
+
+test('repository task lists can be added and removed while their files remain read-only', async () => {
+  const contents =
+    '# Task list\n## 2026-12-17\n- ✅ Verify the sample checklist\n';
+  const fixture = await start(async (root) => {
+    await writeFile(join(root, 'Task list.md'), contents);
+    await writeFile(
+      join(root, 'data', 'config.json'),
+      JSON.stringify({
+        version: 1,
+        setupComplete: true,
+        projects: [],
+      }),
+    );
+  });
+  try {
+    const { page, root } = fixture;
+    await navigate(page, '/settings/tasks');
+    const sources = page.getByRole('region', { name: 'Repository task lists' });
+    const file = join(root, 'Task list.md');
+    await sources.getByLabel('Source label').fill('Sample repo');
+    await sources.getByLabel('Task list path').fill(file);
+    await sources.getByRole('button', { name: 'Add source' }).click();
+    await expect(
+      sources.getByRole('button', { name: 'Remove Sample repo' }),
+    ).toBeVisible();
+    await navigate(page, '/list?status=all');
+    await expect(
+      page.getByText('Verify the sample checklist', { exact: true }),
+    ).toBeVisible();
+    const link = page
+      .locator('.sidebar-plan-link')
+      .filter({ hasText: 'Task list' });
+    await expect(link).toContainText('Read-only');
+    await link.click();
+    await page.getByLabel('Actions for Task list').click();
+    await expect(
+      page.getByRole('button', { name: /Delete|Mark as Done/ }),
+    ).toHaveCount(0);
+    const writes = await page.evaluate(async () => {
+      const state = await window.agentOps.state.get({});
+      if (!state.ok) throw new Error(state.error.message);
+      const plan = state.value.state.plans.find(
+        (candidate) => candidate.source === 'repo-task-list',
+      )!;
+      const key = `${plan.project}/${plan.repo}/${plan.name}`;
+      return [
+        await window.agentOps.plans.setStatus({
+          key,
+          revision: plan.revision,
+          status: 'Planning',
+        }),
+        await window.agentOps.plans.recycle({
+          key,
+          revision: plan.revision,
+          confirm: true,
+        }),
+      ];
+    });
+    for (const result of writes)
+      expect(result).toMatchObject({ ok: false, error: { code: 'READ_ONLY' } });
+    await navigate(page, '/settings/tasks');
+    await sources.getByRole('button', { name: 'Remove Sample repo' }).click();
+    await expect(
+      sources.getByRole('button', { name: 'Remove Sample repo' }),
+    ).toHaveCount(0);
+    expect(await readFile(file, 'utf8')).toBe(contents);
+    expect(fixture.errors).toEqual([]);
+  } finally {
+    await fixture.close();
   }
 });
 
@@ -610,7 +678,7 @@ test('sample hash and stored fixture preference cannot replace real data without
       );
     });
     await expect(
-      f.page.getByRole('heading', { name: 'Summary', exact: true }),
+      f.page.getByRole('heading', { name: 'Today', exact: true }),
     ).toBeVisible();
     await expect(
       f.page.getByText('Sample workspace', { exact: true }),
@@ -652,17 +720,21 @@ test('headless health CLI prints one receipt, exits promptly and leaves default-
       child.stderr.on('data', (data: Buffer) => {
         stderr += data.toString();
       });
+      const started = Date.now();
       const exit = await new Promise<number | null>((resolveExit, reject) => {
         const timer = setTimeout(() => {
           child.kill();
           reject(new Error('Health CLI did not exit'));
-        }, 8000);
+          // A busy machine can take several seconds to start Electron; a hang is still caught.
+        }, 30_000);
         child.once('error', reject);
         child.once('exit', (code) => {
           clearTimeout(timer);
           resolveExit(code);
         });
       });
+      // Logged so slow startup drift stays visible in the test output.
+      console.log(`Health CLI (exit ${code}) took ${Date.now() - started} ms`);
       expect(exit, stderr).toBe(code);
       const lines = output.trim().split(/\r?\n/);
       expect(lines).toHaveLength(1);

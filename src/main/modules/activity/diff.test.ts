@@ -32,7 +32,7 @@ describe('diff', () => {
     [
       'reworded step completed',
       (p) => {
-        p.steps = [{ status: 'done', text: 'Hoàn thành giao diện mới' }];
+        p.steps = [{ status: 'done', text: 'Finish the new interface' }];
         p.milestones[0]!.steps = p.steps;
       },
       { done: 1, milestone: 1 },
@@ -84,7 +84,7 @@ describe('diff', () => {
   ];
   for (const [name, change, want] of cases) {
     it(name, () => {
-      const old = plan({}, { status: 'doing', text: 'Xây dựng giao diện' });
+      const old = plan({}, { status: 'doing', text: 'Build the interface' });
       old.questions = [
         {
           ask: 'Ship today?',
@@ -396,18 +396,18 @@ describe('reported runs', () => {
     const cur = plan({
       runs: [
         mark('c', 'start', { agent: 'Claude', step: '' }),
-        mark('b', 'blocked', { result: 'Thiếu quyền' }),
+        mark('b', 'blocked', { result: 'Missing permission' }),
         mark('a', 'done', { result: 'PR #3' }),
-        mark('d', 'stopped', { result: 'Dừng' }),
+        mark('d', 'stopped', { result: 'Stopped' }),
       ],
     });
     const events = diff(one(old), one(cur), T);
     expect(events.map((e) => [e.kind, e.actor, e.text, e.extra ?? ''])).toEqual(
       [
-        ['run-finished', 'Codex', 'Build it', 'Dừng'],
+        ['run-finished', 'Codex', 'Build it', 'Stopped'],
         ['run-finished', 'Codex', 'Build it', 'PR #3'],
-        ['run-blocked', 'Codex', 'Build it', 'Thiếu quyền'],
-        ['run-started', 'Claude', 'Cả plan', ''],
+        ['run-blocked', 'Codex', 'Build it', 'Missing permission'],
+        ['run-started', 'Claude', 'Whole plan', ''],
       ],
     );
     expect(events.every((e) => e.ts === T.toISOString())).toBe(true);

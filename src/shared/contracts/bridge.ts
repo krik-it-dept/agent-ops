@@ -44,7 +44,6 @@ export function createBridge(
       moveAll: call('tasks:move-all'),
     },
     plans: {
-      archive: call('plans:archive'),
       recycle: call('plans:recycle'),
       markDone: call('plans:mark-done'),
       setStatus: call('plans:set-status'),
@@ -90,6 +89,45 @@ export function createBridge(
     },
     sessions: {
       list: call('sessions:list'),
+    },
+    bots: {
+      list: call('bots:list'),
+      get: call('bots:get'),
+      refresh: call('bots:refresh'),
+      onChanged: (listener) => subscribe('bots:changed', listener),
+    },
+    mistakes: {
+      list: call('mistakes:list'),
+      log: call('mistakes:log'),
+      triage: call('mistakes:triage'),
+      withdraw: call('mistakes:withdraw'),
+      onChanged: (listener) => subscribe('mistakes:changed', listener),
+    },
+    catalog: {
+      list: call('catalog:list'),
+      refresh: call('catalog:refresh'),
+      get: call('catalog:get'),
+    },
+    mcp: {
+      list: call('mcp:list'),
+      check: call('mcp:check'),
+      onChanged: (listener) => subscribe('mcp:changed', listener),
+    },
+    backup: {
+      get: call('backup:get'),
+      run: call('backup:run'),
+      onChanged: (listener) => subscribe('backup:changed', listener),
+    },
+    scorecard: {
+      get: call('scorecard:get'),
+      approveFix: call('scorecard:approve-fix'),
+      copyMessage: call('scorecard:copy-message'),
+    },
+    suggestions: {
+      list: call('suggestions:list'),
+      dismiss: call('suggestions:dismiss'),
+      restore: call('suggestions:restore'),
+      make: call('suggestions:make'),
     },
   };
 }

@@ -14,6 +14,7 @@ for (const theme of ['dark', 'light'] as const) {
     const { page, app } = fixture;
     try {
       await page.getByRole('button', { name: 'Dismiss update' }).click();
+      await navigate(page, '/summary');
       await app.evaluate(({ BrowserWindow }) =>
         BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 1000),
       );
@@ -41,18 +42,22 @@ for (const theme of ['dark', 'light'] as const) {
         '#folder-studio\\%2FLedger .sidebar-plan',
       );
       await expect(ledgerFolder).toHaveCount(3);
-      await expect(ledgerFolder.nth(0)).toContainText('Cải thiện tìm kiếm');
-      await expect(ledgerFolder.nth(1)).toContainText('Chờ duyệt nội dung');
+      await expect(ledgerFolder.nth(0)).toContainText('Improve search');
+      await expect(ledgerFolder.nth(1)).toContainText(
+        'Content awaiting review',
+      );
       await drop(
         page,
         ledgerFolder.nth(1).locator('.sidebar-plan-link'),
         ledgerFolder.nth(0),
       );
-      await expect(ledgerFolder.nth(0)).toContainText('Chờ duyệt nội dung');
-      await expect(ledgerFolder.nth(1)).toContainText('Cải thiện tìm kiếm');
+      await expect(ledgerFolder.nth(0)).toContainText(
+        'Content awaiting review',
+      );
+      await expect(ledgerFolder.nth(1)).toContainText('Improve search');
       await ledgerFolder.nth(1).locator('.sidebar-plan-link').focus();
       await page.keyboard.press('Alt+ArrowDown');
-      await expect(ledgerFolder.nth(2)).toContainText('Cải thiện tìm kiếm');
+      await expect(ledgerFolder.nth(2)).toContainText('Improve search');
 
       await expect(
         page
@@ -85,7 +90,7 @@ for (const theme of ['dark', 'light'] as const) {
       ).toBeVisible();
       await expect(page.locator('.filter-notice')).toContainText('Plans:');
       await expect(page.locator('.task-group')).toHaveCount(1);
-      await navigate(page, '/');
+      await navigate(page, '/summary');
       await page
         .getByRole('region', { name: 'Task overview' })
         .getByRole('button', { name: /Tasks$/ })
@@ -97,8 +102,8 @@ for (const theme of ['dark', 'light'] as const) {
       await expect(page.locator('.task-group').nth(1)).toBeVisible();
 
       const keys = [
-        'studio/Ledger/Cải thiện tìm kiếm',
-        'studio/Ledger/Chờ duyệt nội dung',
+        'studio/Ledger/Improve search',
+        'studio/Ledger/Content awaiting review',
         'personal/Ledger/Kế hoạch cũ',
       ];
       for (const key of keys) {
@@ -108,7 +113,7 @@ for (const theme of ['dark', 'light'] as const) {
       // Opening a Plan keeps Milestones compact; Waiting for owner and Open questions live in Questions.
       await navigate(
         page,
-        `/plan/${encodeURIComponent('studio/Ledger/Chờ duyệt nội dung')}/summary`,
+        `/plan/${encodeURIComponent('studio/Ledger/Content awaiting review')}/summary`,
       );
       await expect(page.locator('.plan-summary')).not.toContainText(
         'Please confirm the release wording',
@@ -124,7 +129,7 @@ for (const theme of ['dark', 'light'] as const) {
         'Please confirm the release wording',
       );
       await expect(page.getByRole('tabpanel')).toContainText(
-        'Chốt bộ dữ liệu mẫu?',
+        'Lock the sample data set?',
       );
       await navigate(page, `/plan/${encodeURIComponent(keys[2]!)}/summary`);
       const tabs = page.locator('.document-tab');
@@ -148,18 +153,18 @@ for (const theme of ['dark', 'light'] as const) {
       const key = keys[0]!;
       const card = page.locator(`.work-card[data-plan-key="${key}"]`);
       await card
-        .getByRole('button', { name: 'Pin Cải thiện tìm kiếm on Board' })
+        .getByRole('button', { name: 'Pin Improve search on Board' })
         .click();
       const pinned = page.getByRole('region', { name: 'Pinned plans' });
       await expect(pinned.locator(card)).toHaveCount(1);
       await expect(
-        card.getByLabel('Plan state for Cải thiện tìm kiếm'),
+        card.getByLabel('Plan state for Improve search'),
       ).toHaveValue('Implementing');
       await card
-        .getByLabel('Plan state for Cải thiện tìm kiếm')
+        .getByLabel('Plan state for Improve search')
         .selectOption('Blocked');
       await expect(
-        card.getByLabel('Plan state for Cải thiện tìm kiếm'),
+        card.getByLabel('Plan state for Improve search'),
       ).toHaveValue('Blocked');
       await expect(card.locator('.plan-state-picker')).toContainText('Blocked');
       await page
@@ -167,10 +172,10 @@ for (const theme of ['dark', 'light'] as const) {
         .getByRole('button', { name: 'Undo' })
         .click();
       await expect(
-        card.getByLabel('Plan state for Cải thiện tìm kiếm'),
+        card.getByLabel('Plan state for Improve search'),
       ).toHaveValue('Implementing');
       await card
-        .getByRole('button', { name: 'Unpin Cải thiện tìm kiếm on Board' })
+        .getByRole('button', { name: 'Unpin Improve search on Board' })
         .click();
       await expect(pinned.locator(card)).toHaveCount(0);
       await drop(page, card, pinned);
@@ -178,12 +183,14 @@ for (const theme of ['dark', 'light'] as const) {
       await page.reload();
       await expect(page.locator('.document-tab').first()).toHaveClass(/pinned/);
       await expect(pinned.locator(card)).toHaveCount(1);
-      await expect(ledgerFolder.nth(0)).toContainText('Chờ duyệt nội dung');
-      await expect(ledgerFolder.nth(2)).toContainText('Cải thiện tìm kiếm');
+      await expect(ledgerFolder.nth(0)).toContainText(
+        'Content awaiting review',
+      );
+      await expect(ledgerFolder.nth(2)).toContainText('Improve search');
       expect(
         Number(await resizer.getAttribute('aria-valuenow')),
       ).toBeGreaterThan(300);
-      await navigate(page, '/');
+      await navigate(page, '/summary');
       await page.locator('.view').evaluate((view) => view.scrollTo(0, 0));
       await page.screenshot({
         path: test.info().outputPath(`compact-summary-${theme}.png`),

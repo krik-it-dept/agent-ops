@@ -12,7 +12,6 @@ import {
 } from 'react-router-dom';
 import { LedgerProvider, useLedger, useLedgerStatus } from './store';
 import {
-  archived,
   findPlan,
   needsAttention,
   fold,
@@ -30,14 +29,20 @@ import {
   visitPlan,
   type Navigation,
 } from './preferences';
-import { routePlan, viewRoute, VIEW_SHORTCUTS } from './routes';
+import { routePlan, viewRoute, viewTitle, VIEW_SHORTCUTS } from './routes';
 import { Empty, planRoute, ToastHost } from './components/ui';
 import { UpdatePanel, updating, useUpdateDock } from './components/Updates';
 import { CommandSearch, ShortcutSheet } from './components/Commands';
 import { Sidebar, sidebarPlans } from './components/Sidebar';
 import { PlanTabs } from './components/PlanTabs';
 import { Overview } from './views/Overview';
+import { Today } from './views/Today';
 import { Sessions } from './views/Sessions';
+import { BotPage, Bots } from './views/Bots';
+import { Mistakes } from './views/Mistakes';
+import { Catalog } from './views/Catalog';
+import { Scorecard } from './views/Scorecard';
+import { Suggestions } from './views/Suggestions';
 import { WorkViews } from './views/WorkViews';
 import { agentMatches, agentName, participation } from './agents';
 import { TaskList, restoreListPreferences } from './views/TaskList';
@@ -146,22 +151,14 @@ function Shell() {
     () => snapshot?.state.plans || [],
     [snapshot?.state.plans],
   );
-  const activePlans = useMemo(
-    () => (settings ? plans.filter((p) => !archived(p, settings)) : []),
-    [plans, settings],
-  );
   // Links may name an agent in any case, or one no plan mentions any more.
   const agent =
     search.get('agent') === 'unreported'
       ? 'unreported'
       : agentName(search.get('agent') || '');
-  const filterPlans =
-    location.pathname === '/archive'
-      ? plans.filter((p) => settings && archived(p, settings))
-      : activePlans;
   const agentNames = [
     ...new Set([
-      ...filterPlans.flatMap((p) => participation(p).agents),
+      ...plans.flatMap((p) => participation(p).agents),
       ...(agent && agent !== 'unreported' ? [agent] : []),
     ]),
   ].sort();
@@ -174,7 +171,7 @@ function Shell() {
     setSearch(next, { replace: true });
   }
   const current = activeKey ? findPlan(plans, activeKey) : undefined;
-  const visiblePlans = sidebarPlans(activePlans, navigation);
+  const visiblePlans = sidebarPlans(plans, navigation);
   useLayoutEffect(() => {
     if (!isSettings && !isSetup)
       ledgerRoute.current = location.pathname + location.search;
@@ -444,27 +441,17 @@ function Shell() {
           : '/',
       );
   }
-  const view =
-    location.pathname === '/attention'
-      ? 'attention'
-      : location.pathname === '/archive'
-        ? 'archive'
-        : 'overview';
-  const title = activeKey
-    ? ''
-    : view === 'attention'
-      ? 'Needs attention'
-      : view === 'archive'
-        ? 'Archive'
-        : location.pathname === '/list'
-          ? 'List'
-          : location.pathname === '/board'
-            ? 'Board'
-            : location.pathname === '/timeline'
-              ? 'Timeline'
-              : location.pathname === '/sessions'
-                ? 'Sessions'
-                : 'Summary';
+  const view = location.pathname === '/attention' ? 'attention' : 'overview';
+  const botsView = location.pathname.startsWith('/bots');
+  // Views that are not about plans hide the plan count, agent filter and plan Refresh.
+  const planless =
+    botsView ||
+    location.pathname === '/mistakes' ||
+    location.pathname.startsWith('/scorecard') ||
+    location.pathname === '/suggestions' ||
+    location.pathname === '/' ||
+    location.pathname.startsWith('/catalog');
+  const title = activeKey ? '' : viewTitle(location.pathname);
   return (
     <div className="app">
       {/* First-run setup is modal: the app bar and status bar stay visible
@@ -506,7 +493,7 @@ function Shell() {
       ) : (
         <div className="workspace">
           <Sidebar
-            plans={activePlans}
+            plans={plans}
             navigation={navigation}
             setNavigation={setNavigation}
             current={activeKey}
@@ -518,6 +505,14 @@ function Shell() {
               <Link
                 to={`/?${search}`}
                 aria-current={location.pathname === '/' ? 'page' : undefined}
+              >
+                Today
+              </Link>
+              <Link
+                to={`/summary?${search}`}
+                aria-current={
+                  location.pathname === '/summary' ? 'page' : undefined
+                }
               >
                 Summary
               </Link>
@@ -547,18 +542,9 @@ function Shell() {
                 Needs attention
                 {snapshot && (
                   <small>
-                    {
-                      activePlans.filter((p) => needsAttention(p, snapshot))
-                        .length
-                    }
+                    {plans.filter((p) => needsAttention(p, snapshot)).length}
                   </small>
                 )}
-              </Link>
-              <Link
-                to={`/archive?${search}`}
-                aria-current={view === 'archive' ? 'page' : undefined}
-              >
-                Archive
               </Link>
               <Link
                 to={`/sessions?${search}`}
@@ -567,6 +553,48 @@ function Shell() {
                 }
               >
                 Sessions
+              </Link>
+              <Link
+                to={`/bots?${search}`}
+                aria-current={
+                  location.pathname.startsWith('/bots') ? 'page' : undefined
+                }
+              >
+                Bots
+              </Link>
+              <Link
+                to={`/mistakes?${search}`}
+                aria-current={
+                  location.pathname === '/mistakes' ? 'page' : undefined
+                }
+              >
+                Mistakes
+              </Link>
+              <Link
+                to={`/scorecard?${search}`}
+                aria-current={
+                  location.pathname.startsWith('/scorecard')
+                    ? 'page'
+                    : undefined
+                }
+              >
+                Scorecard
+              </Link>
+              <Link
+                to={`/catalog?${search}`}
+                aria-current={
+                  location.pathname.startsWith('/catalog') ? 'page' : undefined
+                }
+              >
+                Rules &amp; skills
+              </Link>
+              <Link
+                to={`/suggestions?${search}`}
+                aria-current={
+                  location.pathname === '/suggestions' ? 'page' : undefined
+                }
+              >
+                Suggestions
               </Link>
               <PlanTabs
                 plans={plans}
@@ -658,10 +686,10 @@ function Shell() {
                 <div className="view-title">
                   <h1>{title}</h1>
                   {/* List counts tasks in its own notice; every other view counts plans here, once. */}
-                  {location.pathname !== '/list' && (
+                  {location.pathname !== '/list' && !planless && (
                     <small className="muted">
                       {
-                        filterPlans.filter(
+                        plans.filter(
                           (p) =>
                             agentMatches(p, agent) &&
                             planSearchText(p).includes(fold(query)) &&
@@ -669,38 +697,42 @@ function Shell() {
                               (snapshot && needsAttention(p, snapshot))),
                         ).length
                       }{' '}
-                      of {filterPlans.length} plans
+                      of {plans.length} plans
                     </small>
                   )}
                 </div>
               )}
               {/* A plan page places its title row here, level with search and Refresh. */}
               {activeKey && <div className="top-title" id="page-title" />}
-              <label className="sr-only" htmlFor="work-search">
-                {activeKey ? 'Search this plan' : 'Search work'}
-              </label>
-              <input
-                ref={queryRef}
-                id="work-search"
-                type="search"
-                aria-label={
-                  activeKey
-                    ? 'Search this plan'
-                    : location.pathname === '/list'
-                      ? 'Search tasks'
-                      : 'Search work'
-                }
-                placeholder={
-                  activeKey
-                    ? 'Search this plan…'
-                    : location.pathname === '/list'
-                      ? 'Search tasks'
-                      : 'Search work'
-                }
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-              />
-              {!activeKey && (
+              {!botsView && (
+                <label className="sr-only" htmlFor="work-search">
+                  {activeKey ? 'Search this plan' : 'Search work'}
+                </label>
+              )}
+              {!botsView && (
+                <input
+                  ref={queryRef}
+                  id="work-search"
+                  type="search"
+                  aria-label={
+                    activeKey
+                      ? 'Search this plan'
+                      : location.pathname === '/list'
+                        ? 'Search tasks'
+                        : 'Search work'
+                  }
+                  placeholder={
+                    activeKey
+                      ? 'Search this plan…'
+                      : location.pathname === '/list'
+                        ? 'Search tasks'
+                        : 'Search work'
+                  }
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                />
+              )}
+              {!activeKey && !planless && (
                 <select
                   aria-label="Filter by agent"
                   value={agent}
@@ -712,24 +744,21 @@ function Shell() {
                     setSearch(next);
                   }}
                 >
-                  <option value="">All agents ({filterPlans.length})</option>
+                  <option value="">All agents ({plans.length})</option>
                   {agentNames.map((name) => (
                     <option key={name} value={name}>
                       {name} (
-                      {filterPlans.filter((p) => agentMatches(p, name)).length})
+                      {plans.filter((p) => agentMatches(p, name)).length})
                     </option>
                   ))}
                   <option value="unreported">
                     Not reported (
-                    {
-                      filterPlans.filter((p) => agentMatches(p, 'unreported'))
-                        .length
-                    }
-                    )
+                    {plans.filter((p) => agentMatches(p, 'unreported')).length})
                   </option>
                 </select>
               )}
               <button
+                hidden={planless}
                 disabled={refreshing}
                 onClick={() => {
                   void refresh();
@@ -755,8 +784,9 @@ function Shell() {
                 </Empty>
               ) : (
                 <Routes>
+                  <Route path="/" element={<Today query={query} />} />
                   <Route
-                    path="/"
+                    path="/summary"
                     element={
                       <Overview
                         query={query}
@@ -767,9 +797,12 @@ function Shell() {
                   />
                   <Route
                     path="/overview"
-                    element={<Navigate to="/" replace />}
+                    element={<Navigate to="/summary" replace />}
                   />
-                  <Route path="/ledger" element={<Navigate to="/" replace />} />
+                  <Route
+                    path="/ledger"
+                    element={<Navigate to="/summary" replace />}
+                  />
                   <Route
                     path="/list"
                     element={
@@ -783,6 +816,10 @@ function Shell() {
                         setNavigation={setNavigation}
                       />
                     }
+                  />
+                  <Route
+                    path="/archive"
+                    element={<Navigate to="/board" replace />}
                   />
                   <Route
                     path="/board"
@@ -822,19 +859,24 @@ function Shell() {
                     }
                   />
                   <Route
-                    path="/archive"
-                    element={
-                      <Overview
-                        query={query}
-                        view="archive"
-                        agent={agent}
-                        clear={clearFilters}
-                      />
-                    }
-                  />
-                  <Route
                     path="/sessions"
                     element={<Sessions query={query} />}
+                  />
+                  <Route path="/bots" element={<Bots query={query} />} />
+                  <Route path="/bots/:id/:tab?" element={<BotPage />} />
+                  <Route
+                    path="/catalog/mcp"
+                    element={<Catalog section="mcp" />}
+                  />
+                  <Route path="/catalog/:id?" element={<Catalog />} />
+                  <Route path="/scorecard/:week?" element={<Scorecard />} />
+                  <Route
+                    path="/suggestions"
+                    element={<Suggestions query={query} />}
+                  />
+                  <Route
+                    path="/mistakes"
+                    element={<Mistakes query={query} />}
                   />
                   <Route
                     path="/plan/:key/:section?"
@@ -850,7 +892,7 @@ function Shell() {
                     path="*"
                     element={
                       <Empty title="Page unavailable">
-                        <Link to="/">Summary</Link>
+                        <Link to="/summary">Summary</Link>
                       </Empty>
                     }
                   />
@@ -912,7 +954,7 @@ function Shell() {
       </footer>
       {commands && (
         <CommandSearch
-          plans={[...activePlans].sort(
+          plans={[...plans].sort(
             (a, b) =>
               Number(navigation.starred.includes(planKey(b))) -
                 Number(navigation.starred.includes(planKey(a))) ||

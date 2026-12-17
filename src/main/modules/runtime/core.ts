@@ -1,3 +1,4 @@
+import { checkTaskList } from '../plans/repo-task-lists';
 import { join } from 'node:path';
 import {
   SettingsStore,
@@ -19,7 +20,7 @@ import { ServiceFault } from '../../ipc/errors';
 import { stat } from 'node:fs/promises';
 import { migrateLegacyIntegrations } from '../migration/legacy-integrations';
 import type { ServiceHandlers } from '../../ipc/registry';
-import type { MoveReport } from '../../../shared/contracts';
+import type { MoveReport, TaskListSource } from '../../../shared/contracts';
 
 export function unwrap<T>(result: Result<T>): T {
   if (!result.ok)
@@ -38,6 +39,7 @@ export interface StartupPort {
 export interface CoreOptions {
   dataDir: string;
   profileDir: string;
+  defaultTaskLists?: TaskListSource[];
   version: string;
   ledger(): LedgerService;
   changed(): void;
@@ -80,6 +82,9 @@ export class CoreServices {
   constructor(private readonly options: CoreOptions) {
     this.store = new SettingsStore({
       dataDir: options.dataDir,
+      ...(options.defaultTaskLists
+        ? { defaultTaskLists: options.defaultTaskLists }
+        : {}),
       ...(options.legacy ? { legacy: options.legacy } : {}),
     });
     this.workspaces = new WorkspaceService(this.store, {
@@ -152,17 +157,28 @@ export class CoreServices {
     return {
       projects: config.projects,
       tasksDir: config.tasksDir,
+      readOnlyTaskSources: config.readOnlyTaskSources ?? [],
+
       setupRequired: this.store.setupRequired,
-      planArchive: config.planArchive,
       warnings: [this.store.warning, ...this.pointerWarnings].filter(Boolean),
     };
   }
   async settings() {
     const c = this.store.get();
-    const [projects, tasks, startup] = await Promise.all([
+    const sources = c.readOnlyTaskSources ?? [];
+    const [projects, tasks, startup, readOnlyTaskSources] = await Promise.all([
       this.workspaces.list(),
       this.tasks.status(),
       this.options.startup?.get() ?? false,
+      Promise.all(
+        sources.map(async (source) => {
+          const check = await checkTaskList(source.path);
+          return {
+            ...source,
+            status: 'problem' in check ? check.problem : ('available' as const),
+          };
+        }),
+      ),
     ]);
     return {
       setupRequired: this.store.setupRequired,
@@ -171,9 +187,11 @@ export class CoreServices {
       theme: themeOrSystem(c.theme),
       textSize: c.textSize || 'default',
       shortcuts: c.shortcuts,
-      autoArchiveDone: c.autoArchiveDone,
       claudeHooks: c.claudeHooks,
-      planArchive: c.planArchive,
+      agentDataDir: c.agentDataDir,
+      readiness: c.readiness,
+      viewLayouts: c.viewLayouts,
+      readOnlyTaskSources,
       startWithWindows: startup,
       startupManaged: this.options.startup?.managed ?? false,
       dataDir: this.options.dataDir,
@@ -314,11 +332,6 @@ export class CoreServices {
         );
         await this.committed();
         return { ...report, settings: await this.settings() };
-      },
-      'plans:archive': async ({ key, archived }) => {
-        unwrap(await this.actions.archive(key, archived));
-        await this.committed();
-        return this.settings();
       },
       'plans:recycle': async (request) => {
         unwrap(await this.planAction(() => this.actions.recycle(request)));

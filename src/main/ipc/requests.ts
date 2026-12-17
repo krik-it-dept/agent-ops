@@ -1,6 +1,12 @@
 import { ServiceFault } from './errors';
 import type { RequestMap } from '../../shared/contracts';
-import { PLAN_STATES } from '../../shared/contracts';
+import {
+  CARD_VIEWS,
+  FOUND_BY,
+  MISTAKE_CAUSES,
+  PLAN_STATES,
+  SEVERITIES,
+} from '../../shared/contracts';
 
 interface Rule<T> {
   read(value: unknown): T;
@@ -63,6 +69,13 @@ const integer: Rule<number> = {
   read: (v) =>
     Number.isSafeInteger(v) && Number(v) > 0 ? (v as number) : invalid(),
 };
+/** A whole number from 0 to max. */
+const count = (max: number): Rule<number> => ({
+  read: (v) =>
+    Number.isSafeInteger(v) && Number(v) >= 0 && Number(v) <= max
+      ? (v as number)
+      : invalid(),
+});
 const optional = <T>(rule: Rule<T>): Optional<T> => ({
   ...rule,
   optional: true,
@@ -105,6 +118,13 @@ function union<A, B>(a: Rule<A>, b: Rule<B>): Rule<A | B> {
 const empty = object({});
 const id = text(40, 1, /^[a-z0-9][a-z0-9-]{0,39}$/);
 const key = text(1024);
+/** A catalog item id: 16 hex characters of a real-path hash. */
+const catalogId = text(16, 16, /^[0-9a-f]{16}$/);
+const botId = text(
+  36,
+  36,
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+);
 const revision = text(64, 64, /^[a-f0-9]{64}$/);
 const version = text(80, 1, /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/);
 const target = {
@@ -114,20 +134,50 @@ const target = {
   enabled: optional(bool),
 };
 const byId = object({ id });
+const mistakeId = text(
+  38,
+  38,
+  /^m-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+);
+/** A suggestion key: folded words a-z separated by single spaces. */
+const suggestionKey = text(200, 3, /^[a-z]+(?: [a-z]+)+$/);
+/** A skill draft folder name; never a path. */
+const skillName = text(
+  64,
+  1,
+  /^(?!(?:con|prn|aux|nul|com\d|lpt\d)$)[a-z0-9](?:[a-z0-9]|-(?!-))*(?<!-)$/,
+);
 export const requestSchemas = {
   'app:renderer-ready': empty,
   'state:get': empty,
   'state:refresh': empty,
   'settings:get': empty,
   'settings:set': object({
+    readOnlyTaskSources: optional(
+      array(object({ path: text(1024), label: text(120) })),
+    ),
+    viewLayout: optional(
+      object({
+        view: literal(...CARD_VIEWS),
+        layout: literal('cards', 'table'),
+      }),
+    ),
     notifications: optional(bool),
     setupComplete: optional(bool),
     startWithWindows: optional(bool),
     theme: optional(literal('system', 'light', 'dark')),
     textSize: optional(literal('small', 'default', 'large', 'larger')),
     shortcuts: optional(bool),
-    autoArchiveDone: optional(bool),
     claudeHooks: optional(bool),
+    agentDataDir: optional(text(1024, 0)),
+    readiness: optional(
+      object({
+        minDonePerWeek: optional(count(100)),
+        rightFirstTime: optional(count(100)),
+        proofRate: optional(count(100)),
+        maxHighSeverity: optional(count(100)),
+      }),
+    ),
     tasksDir: optional(text()),
     allowInsideWorkspace: optional(bool),
     moveExisting: optional(bool),
@@ -141,7 +191,6 @@ export const requestSchemas = {
   'workspaces:remove': byId,
   'tasks:move-legacy': object({ keys: optional(array(key)) }),
   'tasks:move-all': object({ from: text() }),
-  'plans:archive': object({ key, archived: bool }),
   'plans:recycle': object({ key, revision, confirm: literal(true) }),
   'plans:mark-done': object({ key, revision }),
   'plans:set-status': object({
@@ -175,7 +224,10 @@ export const requestSchemas = {
       object({ target: literal('data', 'logs', 'tasks') }),
       object({ target: literal('project'), id }),
     ),
-    object({ target: literal('plan'), key }),
+    union(
+      object({ target: literal('plan'), key }),
+      object({ target: literal('catalog'), id: catalogId }),
+    ),
   ),
   'shell:open-external': union(
     object({ target: literal('release'), version }),
@@ -192,6 +244,52 @@ export const requestSchemas = {
   'updates:apply': object({ version }),
   'updates:skip': object({ version }),
   'sessions:list': empty,
+  'bots:list': empty,
+  'bots:get': object({ id: botId }),
+  'bots:refresh': empty,
+  'mistakes:list': empty,
+  'mistakes:log': object({
+    severity: literal(...SEVERITIES),
+    cause: literal(...MISTAKE_CAUSES),
+    what: text(4000),
+    why: text(8000, 0),
+    rule: text(4000, 0),
+    bot: optional(text(480, 0)),
+    item: optional(text(12, 0, /^#?(?:[1-9]\d{0,8})?$/)),
+    afterDone: optional(bool),
+    foundBy: optional(literal(...FOUND_BY)),
+    ruleRef: optional(text(200, 0)),
+  }),
+  'mistakes:triage': object({
+    id: mistakeId,
+    cause: optional(literal(...MISTAKE_CAUSES)),
+    severity: optional(literal(...SEVERITIES)),
+    note: optional(text(4000, 0)),
+  }),
+  'mistakes:withdraw': object({
+    id: mistakeId,
+    note: optional(text(4000, 0)),
+  }),
+  'catalog:list': empty,
+  'catalog:refresh': empty,
+  'catalog:get': object({ id: catalogId }),
+  'mcp:list': empty,
+  'mcp:check': object({ id: botId }),
+  'backup:get': empty,
+  'backup:run': empty,
+  'scorecard:get': object({
+    week: optional(text(8, 4, /^(?:this|last|\d{4}-W\d{2})$/)),
+  }),
+  'scorecard:approve-fix': object({
+    mistake: mistakeId,
+    ruleRef: text(200, 1),
+    rule: text(4000, 1),
+  }),
+  'scorecard:copy-message': object({ id: mistakeId }),
+  'suggestions:list': empty,
+  'suggestions:dismiss': object({ key: suggestionKey }),
+  'suggestions:restore': object({ key: suggestionKey }),
+  'suggestions:make': object({ key: suggestionKey, name: skillName }),
 } as const satisfies { [C in keyof RequestMap]: Rule<RequestMap[C]> };
 export type Channel = keyof RequestMap;
 export type Request<C extends Channel> = RequestMap[C];

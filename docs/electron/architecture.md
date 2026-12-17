@@ -30,7 +30,7 @@ with a whitelisted `PLAN_STATES` value (owner decision 2026-11-12, extending Mar
 2026-11-11; byte/revision/backup/Undo guards in AGENTS.md). Checklist task states stay unchanged.
 It records file-derived activity and reads the runs agents report through the report command
 (`--report`, owner decision 2026-11-11); it never assigns work or records acceptance results.
-Owner actions may choose a Plan state, archive in configuration, recycle a confirmed plan, or move plans to Tasks
+Owner actions may choose a Plan state, recycle a confirmed plan, or move plans to Tasks
 with backups and a report. The business hierarchy and problem/impact migration remain separate.
 
 Keep `%LOCALAPPDATA%\AgentOps` and config version 1. Preserve English storage keys including
@@ -60,7 +60,7 @@ Shared code contains JSON DTOs, schemas and pure helpers only; it imports no Ele
 | `src/main/modules/ledger/`                          | Refresh serialization, immutable state generation, watcher, activity diff/seed/stale rules, snapshots and bounded stores. Calls plans; emits invalidation after publication.                                                           |
 | `src/main/modules/settings/`                        | Config v1 load/validate/save; workspace inventory and CRUD; settings projection. Uses io and injected desktop capabilities.                                                                                                            |
 | `src/main/modules/tasks/`                           | Tasks-folder validation, pointers, move lock, backups, exclusive destination creation, report. Calls settings and ledger interfaces.                                                                                                   |
-| `src/main/modules/tasks/`                           | Archive choices; main-resolved plan identity, revision/handle checks and recycling through desktop adapter.                                                                                                                            |
+| `src/main/modules/tasks/`                           | Main-resolved plan identity, revision/handle checks and recycling through desktop adapter.                                                                                                                            |
 | `src/main/modules/skills/`                          | Suggested folders, install/update/diff/keep/replace/remove, optional reminder blocks and recorded hashes. Only user actions change clients, except legacy migration.                                                                   |
 | `src/main/modules/migration/`                       | Isolated legacy names/templates; config adoption, old integration-map conversion, project key upgrade, retired-run cleanup and retry journal. No business-plan rewrite.                                                                |
 | `src/main/window.ts`, `src/main/modules/platform/`  | Extend scaffold BrowserWindow; Tray/Menu, picker, notifications/AUMID, startup, protocol, instance activation, Explorer, external links and Windows adapters.                                                                          |
@@ -187,7 +187,7 @@ Keep config DTOs, plan keys, overview fields, `snapshot.json`, `activity.jsonl`,
 `seen-projects.json`, `migration.json`, `update-preferences.json` and `tasks-dir.txt` compatible.
 Keep backup locations discoverable. `startWithWindows` is an OS setting, not a new config key.
 Treat `stateFile`/slots/run metadata as retired; explicit `--state-file` still means an extra
-overview export, never the app's primary state. Preserve archive false overrides and disabled
+overview export, never the app's primary state. Preserve disabled
 Skills targets. A newer config remains untouched and settings become read-only.
 
 The installer migration must stop only exact owned executable paths, preserve the entire Go

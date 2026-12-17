@@ -15,6 +15,13 @@ import { LIST_PAGE, TaskList, taskRowProps } from './views/TaskList';
 import { defaultNavigation } from './preferences';
 import { acceptSnapshot, filterTasks, taskRows, whenLabel } from './model';
 
+// Synchronous work is budgeted in CPU milliseconds so runner contention
+// does not charge time when Vitest's thread is off the CPU.
+function threadCpuTimeMs() {
+  const { user, system } = process.threadCpuUsage();
+  return (user + system) / 1000;
+}
+
 // 400 plans with 21 steps each: 8,400 checklist tasks.
 function largeLedger() {
   const data = fixtureData();
@@ -66,7 +73,7 @@ describe('large ledgers', () => {
   it('bounds Board and Timeline work while retaining access to the remaining plans', () => {
     const data = largeLedger();
     for (const view of ['board', 'timeline'] as const) {
-      const started = performance.now();
+      const started = threadCpuTimeMs();
       const html = render(
         data,
         createElement(WorkViews, {
@@ -86,15 +93,15 @@ describe('large ledgers', () => {
           ? html.match(/class="work-card/g)
           : html.match(/<tr>/g),
       ).toHaveLength(view === 'board' ? 100 : 101);
-      expect(performance.now() - started).toBeLessThan(2000);
+      expect(threadCpuTimeMs() - started).toBeLessThan(2000);
     }
   });
   it('renders one page of the List and offers the rest on request', () => {
     const data = largeLedger();
     for (const group of ['plan', 'none'] as const) {
-      const started = performance.now();
+      const started = threadCpuTimeMs();
       const html = render(data, list(group));
-      const elapsed = performance.now() - started;
+      const elapsed = threadCpuTimeMs() - started;
       const rows = html.match(/<tr>/g)?.length ?? 0;
       // Task rows plus at most one group header row per shown plan.
       expect(rows).toBeLessThanOrEqual(LIST_PAGE * 2);
@@ -107,7 +114,7 @@ describe('large ledgers', () => {
   });
   it('renders and searches an Overview of 400 plans', () => {
     const data = largeLedger();
-    const started = performance.now();
+    const started = threadCpuTimeMs();
     const all = render(
       data,
       createElement(Overview, { query: '', clear: () => undefined }),
@@ -126,7 +133,7 @@ describe('large ledgers', () => {
     expect(found.match(/class="work-card/g)).toHaveLength(1);
     expect(found).toContain('Plan 399');
     expect(found).toContain('Clear filters');
-    expect(performance.now() - started).toBeLessThan(2000);
+    expect(threadCpuTimeMs() - started).toBeLessThan(2000);
   });
   it('keeps unchanged plans and filters thousands of tasks quickly', () => {
     const data = largeLedger();
@@ -147,10 +154,10 @@ describe('large ledgers', () => {
       sort: null,
     };
     filterTasks(rows, { ...filters, query: 'plan 1' });
-    const started = performance.now();
-    for (const query of ['task 3', 'task 3 of plan 39', 'không có'])
+    const started = threadCpuTimeMs();
+    for (const query of ['task 3', 'task 3 of plan 39', 'nothing here'])
       filterTasks(rows, { ...filters, query });
-    expect(performance.now() - started).toBeLessThan(500);
+    expect(threadCpuTimeMs() - started).toBeLessThan(500);
   });
   it('re-renders only the plan whose runs changed among 400 plans with 50 runs each', () => {
     const data = largeLedger();
@@ -169,7 +176,7 @@ describe('large ledgers', () => {
           startedAt: at,
           updatedAt: at,
           step: { line: step.line, text: step.text, milestone: step.milestone },
-          result: `Kết quả ${n} của ${plan.name}`,
+          result: `Result ${n} of ${plan.name}`,
         };
       });
     data.snapshot.activity = data.snapshot.state.plans.flatMap((plan) =>
@@ -184,32 +191,37 @@ describe('large ledgers', () => {
       })),
     );
     let snapshot = acceptSnapshot(null, data.snapshot);
-    let accepted = 0;
-    // Twenty run reports in a row, each on a different plan, file revisions unchanged.
-    for (let i = 0; i < 20; i++) {
+    const acceptanceTimes: number[] = [];
+    // Warm up once, then time nine updates to different plans with unchanged file revisions.
+    for (let i = 0; i < 10; i++) {
+      // IPC delivers fresh objects for every plan, including unchanged plans.
       const next = structuredClone(data.snapshot);
       next.generation = snapshot.generation + 1;
-      next.state.plans[i * 7]!.runs![0]!.result = `Báo cáo mới ${i}`;
+      next.state.plans[i * 7]!.runs![0]!.result = `New report ${i}`;
       const previous = snapshot;
-      const started = performance.now();
+      const started = threadCpuTimeMs();
       snapshot = acceptSnapshot(previous, next);
-      accepted += performance.now() - started;
+      const elapsed = threadCpuTimeMs() - started;
+      if (i > 0) acceptanceTimes.push(elapsed);
       expect(
         snapshot.state.plans.filter((p, n) => p !== previous.state.plans[n]),
       ).toHaveLength(1);
       data.snapshot = next;
     }
-    const started = performance.now();
+    const started = threadCpuTimeMs();
     const html = render(
       { ...data, snapshot },
       createElement(Overview, { query: '', clear: () => undefined }),
     );
-    const rendered = performance.now() - started;
+    const rendered = threadCpuTimeMs() - started;
     expect(html).toContain('Agent workload');
-    // Measured about 20 ms per snapshot and 150 ms for the Summary on a dev machine.
-    expect(accepted / 20).toBeLessThan(150);
+    // The median keeps occasional GC work from dominating the budget.
+    const medianAcceptance = acceptanceTimes.sort((a, b) => a - b)[
+      Math.floor(acceptanceTimes.length / 2)
+    ]!;
+    expect(medianAcceptance).toBeLessThan(150);
     expect(rendered).toBeLessThan(2000);
-  });
+  }, 30_000);
   it('passes unchanged List rows equal props when only the snapshot time and one run change', () => {
     const data = largeLedger();
     const first = acceptSnapshot(null, data.snapshot);

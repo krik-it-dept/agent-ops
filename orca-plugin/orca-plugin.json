@@ -1,0 +1,59 @@
+{
+  "manifestVersion": 2,
+  "id": "agent-ops",
+  "name": "Agent Ops",
+  "version": "0.2.6",
+  "description": "A read-only Agent Ops view inside Orca: bots, problems and tasks, a status bar count, and which tools agents use.",
+  "engines": {
+    "orca": ">=1.4.259"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "agent-ops",
+        "title": "Agent Ops",
+        "icon": "gauge",
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
+    ],
+    "commands": [
+      {
+        "id": "agent-ops.toggleSidebar",
+        "title": "Agent Ops: show or hide the right sidebar",
+        "action": "sidebar.right.toggle"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "agent-ops-count",
+        "text": "Agent Ops",
+        "icon": "gauge",
+        "tooltip": "Agent Ops: show or hide the right sidebar (pick the gauge tab for Agent Ops)",
+        "command": "agent-ops.toggleSidebar"
+      }
+    ],
+    "hooks": [
+      {
+        "event": "agent.tool.after"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "workspace:write"
+    },
+    {
+      "kind": "history:read"
+    }
+  ]
+}

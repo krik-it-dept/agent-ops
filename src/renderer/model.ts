@@ -5,7 +5,6 @@ import type {
   Milestone,
   Plan,
   PlanDiagnostic,
-  Settings,
   StateResponse,
   Step,
   Overview,
@@ -77,12 +76,6 @@ export function milestoneOpen(m: Milestone) {
     milestoneState(m) !== 'done' || m.steps.some((s) => s.status !== 'done')
   );
 }
-export function archived(plan: Plan, settings: Settings) {
-  const choices = settings.planArchive || {};
-  return Object.hasOwn(choices, planKey(plan))
-    ? choices[planKey(plan)] === true
-    : settings.autoArchiveDone && stage(plan.status) === 'Done';
-}
 /**
  * A blocking report needs attention while it is still the latest word: the
  * latest report on a step that is not done, or the latest whole-plan report.
@@ -102,10 +95,15 @@ function reportedBlocker(plan: Plan) {
   );
 }
 export function needsAttention(plan: Plan, state: StateResponse) {
+  // A repository task list is a log, newest section first: only that section counts.
+  const steps =
+    plan.source === 'repo-task-list'
+      ? (plan.milestones[0]?.steps ?? plan.steps)
+      : plan.steps;
   return (
     /^waiting for owner/i.test(plan.status) ||
     stage(plan.status) === 'Blocked' ||
-    plan.steps.some((s) => s.status === 'blocked') ||
+    steps.some((s) => s.status === 'blocked') ||
     reportedBlocker(plan) ||
     state.stale[planKey(plan)] === true ||
     plan.questions.some((q) => q.open)
@@ -368,10 +366,18 @@ export interface ListFilters {
     direction: 'asc' | 'desc';
   } | null;
 }
+/**
+ * Every checklist step as a List row. A repository task list is a log, newest
+ * section first: only that section is listed, its older history stays on the plan page.
+ */
 export function taskRows(plans: DisplayPlan[]): TaskRow[] {
-  return plans.flatMap((plan) =>
-    plan.steps.map((step, index) => ({ plan, step, index })),
-  );
+  return plans.flatMap((plan) => {
+    const rows = plan.steps.map((step, index) => ({ plan, step, index }));
+    const newest = plan.milestones[0]?.id;
+    return plan.source === 'repo-task-list' && newest
+      ? rows.filter((r) => r.step.milestone === newest)
+      : rows;
+  });
 }
 // acceptSnapshot keeps plan and step objects while their revision is
 // unchanged, so folded search text can be cached per object.
@@ -621,6 +627,8 @@ export function placeLabel(p: {
   source?: string | undefined;
   projectName: string;
   repo: string;
+  workspace?: string;
 }): string {
+  if (p.source === 'repo-task-list') return p.workspace ?? p.projectName;
   return p.source === 'tasks' ? p.repo : `${p.projectName} / ${p.repo}`;
 }

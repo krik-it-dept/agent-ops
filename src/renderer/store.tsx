@@ -101,7 +101,7 @@ export function LedgerProvider({
   );
   const [error, setError] = useState('');
   // Failed owner actions are kept apart from plan read failures so an
-  // Archive or Copy link error is never shown as "Couldn't read plans".
+  // Copy link error is never shown as "Couldn't read plans".
   const [actionError, setActionError] = useState('');
   const [notice, announce] = useState('');
   const [toast, setToast] = useState<(Toast & { id: number }) | null>(null);
@@ -212,7 +212,7 @@ export function LedgerProvider({
             theme: settings.theme,
             textSize: settings.textSize,
             shortcuts: settings.shortcuts,
-            autoArchiveDone: settings.autoArchiveDone,
+            viewLayouts: settings.viewLayouts,
           }),
         );
       } catch {

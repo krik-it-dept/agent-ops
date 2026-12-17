@@ -40,9 +40,14 @@ export function CommandSearch({
   const [index, setIndex] = useState(0);
   const actions = [
     {
+      label: 'Today',
+      detail: 'View',
+      run: () => navigate(viewRoute('/')),
+    },
+    {
       label: 'Summary',
       detail: 'View · Ctrl 1',
-      run: () => navigate(viewRoute('/')),
+      run: () => navigate(viewRoute('/summary')),
     },
     {
       label: 'Board',
@@ -63,11 +68,6 @@ export function CommandSearch({
       label: 'Needs attention',
       detail: 'View',
       run: () => navigate(viewRoute('/attention')),
-    },
-    {
-      label: 'Archive',
-      detail: 'View',
-      run: () => navigate(viewRoute('/archive')),
     },
     { label: 'Refresh progress', detail: 'Action · F5', run: refresh },
     {

@@ -29,6 +29,8 @@ export function platformHandlers(options: {
   senderScope: string;
   activate(target: Activation): void;
   openExternal(url: string): Promise<void>;
+  /** The folder of a Rules & skills catalog item, or null when the id is unknown. */
+  catalogFolder?: (id: string) => Promise<string | null>;
 }): ServiceHandlers {
   const { platform, core, ledger } = options;
   return {
@@ -47,6 +49,14 @@ export function platformHandlers(options: {
         await platform.folders.openFolder(
           dirname(await planActionPath(plan, config)),
         );
+      } else if (input.target === 'catalog') {
+        const folder = await options.catalogFolder?.(input.id);
+        if (!folder)
+          throw new ServiceFault(
+            'NOT_FOUND',
+            'This rule or skill is no longer where it was.',
+          );
+        await platform.folders.openFolder(folder);
       } else if (input.target === 'logs') await platform.folders.openLogs();
       else {
         const file =
@@ -187,6 +197,8 @@ export function pathPolicy(options: {
   core(): CoreServices | undefined;
   ledger(): LedgerService | undefined;
   fixedDrive(file: string): Promise<boolean>;
+  /** Folders of Rules & skills catalog items the catalog last read. */
+  catalogFolders?: () => string[];
 }): AllowPath {
   return async (file, action) => {
     try {
@@ -199,6 +211,7 @@ export function pathPolicy(options: {
           join(options.dataDir, 'logs'),
           config.tasksDir,
           ...config.projects.map((p) => p.path),
+          ...(options.catalogFolders?.() ?? []),
         ].filter(Boolean);
         for (const plan of options.ledger()?.getState().state.plans ?? []) {
           const file = await planActionPath(plan, config).catch(() => '');

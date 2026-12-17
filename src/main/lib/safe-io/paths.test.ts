@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -15,7 +14,7 @@ import {
   samePath,
   withinReal,
 } from './paths';
-import { junction, onWindows, tempDir } from './test-helpers';
+import { junction, onWindows, shortPath, tempDir } from './test-helpers';
 
 describe.skipIf(!onWindows)('Windows path rules', () => {
   it('cleans trailing separators except at a drive root', () => {
@@ -53,7 +52,7 @@ describe.skipIf(!onWindows)('Windows path rules', () => {
   it('compares case-insensitively and ignores a trailing slash', () => {
     expect(samePath('C:\\Work\\Repo\\', 'c:\\work\\repo')).toBe(true);
     expect(samePath('', '')).toBe(false);
-    expect(pathKey('D:\\Dự Án\\')).toBe('d:\\dự án');
+    expect(pathKey('D:\\Café Été\\')).toBe('d:\\café été');
     expect(isDriveRoot('D:\\')).toBe(true);
     expect(isDriveRoot('D:\\x')).toBe(false);
   });
@@ -85,22 +84,8 @@ describe.skipIf(!onWindows)('Windows path rules', () => {
     const dir = tempDir();
     const long = path.join(dir, 'A very long folder name');
     mkdirSync(long);
-    let short: string;
-    try {
-      short = execFileSync(
-        'powershell.exe',
-        [
-          '-NoProfile',
-          '-NonInteractive',
-          '-Command',
-          `(New-Object -ComObject Scripting.FileSystemObject).GetFolder('${long.replace(/'/g, "''")}').ShortPath`,
-        ],
-        { encoding: 'utf8' },
-      ).trim();
-    } catch {
-      return;
-    }
-    if (short === '' || short.toLowerCase() === long.toLowerCase()) return; // 8.3 names disabled on this volume
+    const short = shortPath(long);
+    if (short.toLowerCase() === long.toLowerCase()) return; // 8.3 names disabled on this volume
     expect(await realKey(short)).toBe(await realKey(long));
   });
 });

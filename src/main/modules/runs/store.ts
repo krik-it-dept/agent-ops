@@ -252,6 +252,13 @@ export async function appendRecord(
 }
 
 export const LOCK_STALE_MS = 30_000;
+function isWindowsDeletePending(error: unknown): boolean {
+  return (
+    process.platform === 'win32' &&
+    (error as NodeJS.ErrnoException).code === 'EPERM'
+  );
+}
+
 async function abandonedLock(
   lock: string,
   age: number,
@@ -319,12 +326,17 @@ export async function withRunLock<T>(
   const lock = path.join(runsDir, `${runId}.lock`);
   const deadline = Date.now() + waitMs;
   for (;;) {
+    let handle;
     try {
-      const handle = await fs.open(lock, 'wx');
-      await handle.write(String(process.pid));
-      await handle.close();
-      break;
+      handle = await fs.open(lock, 'wx');
     } catch (err) {
+      // On Windows an exclusive create can see EPERM while another process's
+      // unlink is pending. Retry creation without inspecting or removing the lock.
+      if (isWindowsDeletePending(err)) {
+        if (Date.now() >= deadline) throw err;
+        await delay(40);
+        continue;
+      }
       if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
       try {
         if (await removeAbandonedLock(lock, LOCK_STALE_MS, Date.now())) {
@@ -332,11 +344,22 @@ export async function withRunLock<T>(
         }
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
-        throw error;
+        // The previous owner can start deleting the lock after our create
+        // returned EEXIST and before we open it for inspection.
+        if (!isWindowsDeletePending(error) || Date.now() >= deadline) {
+          throw error;
+        }
       }
       if (Date.now() >= deadline) throw new RunBusyError();
       await delay(40);
+      continue;
     }
+    try {
+      await handle.write(String(process.pid));
+    } finally {
+      await handle.close();
+    }
+    break;
   }
   try {
     return await work();

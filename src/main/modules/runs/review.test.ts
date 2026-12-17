@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import {
   linkSync,
@@ -11,7 +10,7 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { put, tempDir } from '../../lib/safe-io/test-helpers';
+import { put, shortPath, tempDir } from '../../lib/safe-io/test-helpers';
 import { runReport } from './report';
 import { summarize } from './read';
 import { parsePlan } from '../plans/overview';
@@ -46,9 +45,9 @@ const record = (over: Partial<RunRecord> = {}): RunRecord => ({
 function setup() {
   const root = tempDir();
   const data = path.join(root, 'data');
-  const tasks = path.join(root, 'Tasks tiếng Việt OneDrive');
+  const tasks = path.join(root, 'Tasks café OneDrive');
   const plan = put(
-    path.join(tasks, 'workspace', 'Long plan filename tiếng Việt.md'),
+    path.join(tasks, 'workspace', 'Long plan filename café.md'),
     '- [doing] Build it\n',
   );
   put(
@@ -100,9 +99,13 @@ describe('review: report boundaries', () => {
       writers--;
     };
     try {
-      await Promise.all([
+      const results = await Promise.allSettled([
         withRunLock(runs, id, work),
         withRunLock(runs, id, work),
+      ]);
+      expect(results).toEqual([
+        { status: 'fulfilled', value: undefined },
+        { status: 'fulfilled', value: undefined },
       ]);
       expect(peak).toBe(1);
     } finally {
@@ -110,6 +113,46 @@ describe('review: report boundaries', () => {
       rmMock.mockRestore();
     }
   });
+  it.skipIf(process.platform !== 'win32')(
+    'retries an exclusive open while Windows is deleting the previous lock',
+    async () => {
+      const runs = tempDir();
+      const open = vi
+        .spyOn(fs, 'open')
+        .mockRejectedValueOnce(
+          Object.assign(new Error('delete pending'), { code: 'EPERM' }),
+        );
+      try {
+        await expect(
+          withRunLock(runs, id, async () => 'acquired'),
+        ).resolves.toBe('acquired');
+        expect(open).toHaveBeenCalledTimes(2);
+      } finally {
+        open.mockRestore();
+      }
+    },
+  );
+  it.skipIf(process.platform !== 'win32')(
+    'retries when the previous lock is being deleted during inspection',
+    async () => {
+      const runs = tempDir();
+      const lock = put(path.join(runs, `${id}.lock`), String(process.pid));
+      const open = fs.open;
+      const mock = vi.spyOn(fs, 'open').mockImplementationOnce(open);
+      mock.mockImplementationOnce(async () => {
+        await fs.rm(lock);
+        throw Object.assign(new Error('delete pending'), { code: 'EPERM' });
+      });
+      try {
+        await expect(
+          withRunLock(runs, id, async () => 'acquired'),
+        ).resolves.toBe('acquired');
+        expect(mock).toHaveBeenNthCalledWith(2, lock, 'r');
+      } finally {
+        mock.mockRestore();
+      }
+    },
+  );
   it('fails promptly when an existing lock cannot be inspected', async () => {
     const runs = tempDir();
     const lock = put(path.join(runs, `${id}.lock`), '1');
@@ -309,17 +352,12 @@ describe('review: report boundaries', () => {
     'accepts an 8.3 plan filename and keeps the long Unicode path',
     async () => {
       const s = setup();
-      const short = execFileSync(
-        'powershell.exe',
-        [
-          '-NoProfile',
-          '-NonInteractive',
-          '-Command',
-          `(New-Object -ComObject Scripting.FileSystemObject).GetFile('${s.plan.replace(/'/g, "''")}').ShortPath`,
-        ],
-        { encoding: 'utf8', windowsHide: true },
-      ).trim();
-      expect(short).not.toBe('');
+      const long = realpathSync.native(s.plan);
+      // Keep unrelated short ancestors outside the fixture out of the scan.
+      const short = path.join(
+        path.dirname(long),
+        path.basename(shortPath(long)),
+      );
       const out = await runReport(
         ['--agent', 'Codex', '--plan-file', short, '--event', 'start'],
         { dataDir: s.data },
@@ -327,7 +365,7 @@ describe('review: report boundaries', () => {
       expect(out.stderr).toBe('');
       const run = await readRun(path.join(s.data, 'runs'), out.stdout.trim());
       expect(run.records[0]!.file.toLowerCase()).toBe(
-        realpathSync.native(s.plan).replace(/\\/g, '/').toLowerCase(),
+        long.replace(/\\/g, '/').toLowerCase(),
       );
     },
     15_000,

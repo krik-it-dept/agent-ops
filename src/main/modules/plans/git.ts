@@ -30,7 +30,7 @@ const REPOSITORY_VARIABLES = [
   'GIT_CONFIG_COUNT',
 ];
 
-function gitEnvironment(): NodeJS.ProcessEnv {
+function gitEnvironment(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(process.env)) {
     const upper = key.toUpperCase();
@@ -41,27 +41,41 @@ function gitEnvironment(): NodeJS.ProcessEnv {
       continue;
     env[key] = value;
   }
-  return { ...env, GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' };
+  return {
+    ...env,
+    ...extra,
+    GIT_TERMINAL_PROMPT: '0',
+    GIT_OPTIONAL_LOCKS: '0',
+  };
 }
 
-export const defaultGit: GitRunner = (dir, args, signal) =>
-  new Promise((resolve, reject) => {
-    execFile(
-      'git',
-      ['-C', dir, ...args],
-      {
-        signal,
-        timeout: GIT_TIMEOUT_MS,
-        windowsHide: true,
-        maxBuffer: 1 << 20,
-        env: gitEnvironment(),
-      },
-      (error, stdout) => {
-        if (error) reject(error);
-        else resolve(stdout);
-      },
-    );
-  });
+/** A git runner whose output may be at most `maxBuffer` bytes; `env` adds variables. */
+export const gitRunner =
+  (
+    maxBuffer: number,
+    timeout = GIT_TIMEOUT_MS,
+    env: NodeJS.ProcessEnv = {},
+  ): GitRunner =>
+  (dir, args, signal) =>
+    new Promise((resolve, reject) => {
+      execFile(
+        'git',
+        ['-C', dir, ...args],
+        {
+          signal,
+          timeout,
+          windowsHide: true,
+          maxBuffer,
+          env: gitEnvironment(env),
+        },
+        (error, stdout) => {
+          if (error) reject(error);
+          else resolve(stdout);
+        },
+      );
+    });
+
+export const defaultGit: GitRunner = gitRunner(1 << 20);
 
 /** Every call, including a supplied runner, is bounded independently. */
 export async function runGit(

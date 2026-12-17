@@ -1,18 +1,19 @@
+import { useViewLayout } from '../components/ViewLayout';
 import { useMemo, useRef, useState, type DragEvent } from 'react';
-import {
-  archived,
-  fold,
-  planKey,
-  planSearchText,
-  type DisplayPlan,
-} from '../model';
+import { fold, planKey, planSearchText, type DisplayPlan } from '../model';
 import { agentMatches, participation } from '../agents';
 import { useLedger } from '../store';
 import { Empty, usePlanStatus } from '../components/ui';
 import type { Navigation } from '../preferences';
 import type { PlanState } from '../../shared/contracts';
 import { Timeline } from './Timeline';
-import { COLUMNS, columnOf, PLAN_DRAG_TYPE, PlanCard } from './Overview';
+import {
+  COLUMNS,
+  columnOf,
+  PLAN_DRAG_TYPE,
+  PlanCard,
+  PlanTable,
+} from './Overview';
 
 const COLUMN_STATES: PlanState[] = [
   'Planning',
@@ -38,13 +39,13 @@ export function WorkViews({
   setNavigation(update: (nav: Navigation) => Navigation): void;
 }) {
   const { snapshot, settings } = useLedger();
+  const { layout, switcher } = useViewLayout('board');
   const plans = useMemo(
     () =>
       snapshot && settings
         ? snapshot.state.plans
             .filter(
               (p) =>
-                !archived(p, settings) &&
                 agentMatches(p, agent) &&
                 planSearchText(p).includes(fold(query)),
             )
@@ -134,6 +135,7 @@ export function WorkViews({
   if (!snapshot) return null;
   return (
     <div className={`work-${view}`}>
+      {view === 'board' && switcher}
       {(query || agent) && (
         <div className="filter-notice" role="status">
           Filtered{' '}
@@ -144,6 +146,38 @@ export function WorkViews({
       )}
       {!plans.length ? (
         <Empty title="No matching work" />
+      ) : view === 'board' && layout === 'table' ? (
+        <>
+          <PlanTable
+            label="Board plans"
+            limit={limit}
+            plans={[...plans].sort(
+              (a, b) =>
+                Number(navigation.pinnedCards.includes(planKey(b))) -
+                  Number(navigation.pinnedCards.includes(planKey(a))) ||
+                columnOf(a) - columnOf(b),
+            )}
+            pin={(plan) => {
+              const key = planKey(plan);
+              const pinned = navigation.pinnedCards.includes(key);
+              return {
+                pinned,
+                toggle: () =>
+                  setNavigation((nav) => ({
+                    ...nav,
+                    pinnedCards: nav.pinnedCards.includes(key)
+                      ? nav.pinnedCards.filter((id) => id !== key)
+                      : [...nav.pinnedCards, key].slice(-200),
+                  })),
+              };
+            }}
+          />
+          {plans.length > limit && (
+            <button onClick={() => setPage({ signature, limit: limit + 100 })}>
+              Show more plans
+            </button>
+          )}
+        </>
       ) : view === 'board' ? (
         <>
           <section

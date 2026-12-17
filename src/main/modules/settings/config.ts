@@ -3,6 +3,8 @@
 // are dropped on the next save. integrations and integrationsSeeded belong to
 // the Skills module and are kept verbatim here.
 
+import { readTaskListSources } from '../plans/repo-task-lists';
+import type { TaskListSource } from '../../../shared/contracts';
 import {
   cleanPath,
   isAbsolutePath,
@@ -12,6 +14,12 @@ import {
 } from '../../lib/safe-io/paths';
 import { stripBom } from '../../lib/safe-io/safe-io';
 import { PROJECT_ID_PATTERN, TASKS_PROJECT_ID } from './identity';
+import {
+  DEFAULT_READINESS,
+  readViewLayouts,
+  type ViewLayouts,
+  type ReadinessThresholds,
+} from '../../../shared/contracts/dto';
 
 export const CONFIG_VERSION = 1;
 export const MAX_PROJECT_NAME_BYTES = 120;
@@ -49,11 +57,14 @@ export interface AppConfig {
   /** Interface scale; '' means default. */
   textSize: TextSize;
   shortcuts: boolean;
-  autoArchiveDone: boolean;
   /** Agent Ops keeps its hooks in Claude Code settings (installed app only). */
   claudeHooks: boolean;
-  /** Explicit owner choices by plan key; false overrides automatic archiving. */
-  planArchive: Record<string, boolean>;
+  /** The Agent data folder (the agent-skills folder) holding logs\mistakes and logs\proofs; '' means the data folder. */
+  agentDataDir: string;
+  /** Thresholds of the scorecard's readiness badge; defaults are not saved. */
+  readiness: ReadinessThresholds;
+  viewLayouts: ViewLayouts;
+  readOnlyTaskSources?: TaskListSource[];
   pickerDirectory: string;
   /** Owned by the Skills module; kept verbatim (undefined when absent). */
   integrations?: unknown;
@@ -73,9 +84,10 @@ export function defaultConfig(): AppConfig {
     theme: '',
     textSize: '',
     shortcuts: true,
-    autoArchiveDone: false,
     claudeHooks: true,
-    planArchive: {},
+    agentDataDir: '',
+    readiness: { ...DEFAULT_READINESS },
+    viewLayouts: {},
     pickerDirectory: '',
     extra: {},
   };
@@ -89,6 +101,48 @@ export const TEXT_SIZES = ['small', 'default', 'large', 'larger'] as const;
 export type TextSize = (typeof TEXT_SIZES)[number] | '';
 export function validTextSize(size: unknown): size is TextSize {
   return size === '' || (TEXT_SIZES as readonly unknown[]).includes(size);
+}
+
+/** The highest allowed value of each readiness threshold. */
+export const READINESS_LIMITS: Record<keyof ReadinessThresholds, number> = {
+  minDonePerWeek: 100,
+  rightFirstTime: 100,
+  proofRate: 100,
+  maxHighSeverity: 100,
+};
+/** A whole number from 0 to the limit of that threshold. */
+export function validThreshold(
+  key: keyof ReadinessThresholds,
+  value: unknown,
+): value is number {
+  return (
+    Number.isSafeInteger(value) &&
+    (value as number) >= 0 &&
+    (value as number) <= READINESS_LIMITS[key]
+  );
+}
+/**
+ * parseReadiness keeps every valid saved threshold and uses the default for
+ * the rest, so one bad value never makes the settings unreadable.
+ */
+export function parseReadiness(raw: unknown): ReadinessThresholds {
+  const out = { ...DEFAULT_READINESS };
+  if (!isRecord(raw)) return out;
+  for (const key of Object.keys(out) as (keyof ReadinessThresholds)[])
+    if (validThreshold(key, raw[key])) out[key] = raw[key];
+  return out;
+}
+
+/** validAgentDataDir accepts '' or an absolute folder path on this computer. */
+export function validAgentDataDir(dir: unknown): dir is string {
+  return (
+    typeof dir === 'string' &&
+    (dir === '' ||
+      (dir.length <= 1024 &&
+        isAbsolutePath(dir) &&
+        !isNetworkOrDevicePath(dir) &&
+        !/\p{Cc}/u.test(dir)))
+  );
 }
 
 export function validTheme(theme: unknown): theme is Theme {
@@ -125,9 +179,11 @@ const KNOWN_KEYS = new Set([
   'theme',
   'textSize',
   'shortcuts',
-  'autoArchiveDone',
   'claudeHooks',
-  'planArchive',
+  'agentDataDir',
+  'readiness',
+  'viewLayouts',
+  'readOnlyTaskSources',
   'pickerDirectory',
   'integrations',
   'integrationsSeeded',
@@ -193,21 +249,6 @@ export function parseConfig(text: string): AppConfig {
   ) {
     throw new ConfigContentError('invalid JSON: projects must be a list');
   }
-  const archiveRaw = raw.planArchive;
-  const planArchive: Record<string, boolean> = {};
-  if (archiveRaw !== undefined && archiveRaw !== null) {
-    if (!isRecord(archiveRaw))
-      throw new ConfigContentError(
-        'invalid JSON: planArchive must be an object',
-      );
-    for (const [k, v] of Object.entries(archiveRaw)) {
-      if (typeof v !== 'boolean')
-        throw new ConfigContentError(
-          'invalid JSON: planArchive values must be true or false',
-        );
-      planArchive[k] = v;
-    }
-  }
   const version = field(raw, 'version', 'number', 0);
   if (!Number.isInteger(version))
     throw new ConfigContentError(
@@ -226,12 +267,16 @@ export function parseConfig(text: string): AppConfig {
     theme: field(raw, 'theme', 'string', '' as Theme),
     textSize: field(raw, 'textSize', 'string', '' as TextSize),
     shortcuts: field(raw, 'shortcuts', 'boolean', true),
-    autoArchiveDone: field(raw, 'autoArchiveDone', 'boolean', false),
     claudeHooks: field(raw, 'claudeHooks', 'boolean', true),
-    planArchive,
+    agentDataDir: field(raw, 'agentDataDir', 'string', ''),
+    readiness: parseReadiness(raw.readiness),
+    viewLayouts: readViewLayouts(raw.viewLayouts),
     pickerDirectory: field(raw, 'pickerDirectory', 'string', ''),
     extra,
   };
+  if (raw.readOnlyTaskSources !== undefined)
+    // Skip only bad or repeated entries: one bad line must not wipe the list.
+    config.readOnlyTaskSources = readTaskListSources(raw.readOnlyTaskSources);
   if (raw.integrations !== undefined && raw.integrations !== null)
     config.integrations = raw.integrations;
   if (raw.integrationsSeeded !== undefined && raw.integrationsSeeded !== null)
@@ -286,6 +331,8 @@ export function validateConfig(c: AppConfig): string {
       return 'the Tasks folder must be an absolute path on this computer';
     }
   }
+  if (!validAgentDataDir(c.agentDataDir))
+    return 'the Agent data folder must be an absolute path on this computer';
   return '';
 }
 
@@ -309,9 +356,17 @@ export function serializeConfig(c: AppConfig): string {
   if (c.theme !== '') out.theme = c.theme;
   if (c.textSize !== '') out.textSize = c.textSize;
   out.shortcuts = c.shortcuts;
-  out.autoArchiveDone = c.autoArchiveDone;
   if (!c.claudeHooks) out.claudeHooks = false;
-  if (Object.keys(c.planArchive).length > 0) out.planArchive = c.planArchive;
+  if (c.agentDataDir !== '') out.agentDataDir = c.agentDataDir;
+  if (
+    (Object.keys(DEFAULT_READINESS) as (keyof ReadinessThresholds)[]).some(
+      (k) => c.readiness[k] !== DEFAULT_READINESS[k],
+    )
+  )
+    out.readiness = { ...c.readiness };
+  if (c.readOnlyTaskSources !== undefined)
+    out.readOnlyTaskSources = c.readOnlyTaskSources;
+  if (Object.keys(c.viewLayouts).length) out.viewLayouts = c.viewLayouts;
   if (c.pickerDirectory !== '') out.pickerDirectory = c.pickerDirectory;
   if (c.integrations !== undefined) out.integrations = c.integrations;
   if (c.integrationsSeeded !== undefined)

@@ -87,7 +87,7 @@ directory and an unpackaged app. Packaged launches reject the hooks. Every publi
 passes through the real sender/payload/result registry; test doubles are not registered as channels.
 
 Real-file Electron checks cover Workspace picker/setup, optional Skills installation, Tasks folder
-confirmation and per-file move report, live watch refresh, archive/unarchive, confirmed fake trash
+confirmation and per-file move report, live watch refresh, confirmed fake trash
 with intact bytes, source-folder opening, persisted settings, guarded Skills update/replace and
 backups, update failure/retry/progress/restart, failed-install barrier recovery, protocol activation,
 sample isolation and read-only health. Other UI cases use the explicitly enabled in-memory sample.

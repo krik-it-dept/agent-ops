@@ -28,7 +28,7 @@ test('a failed plan action is reported as that action, not as a plan read failur
   try {
     await navigate(
       page,
-      `/plan/${encodeURIComponent('studio/Ledger/Cải thiện tìm kiếm')}/summary`,
+      `/plan/${encodeURIComponent('studio/Ledger/Improve search')}/summary`,
     );
     await page.evaluate(() => {
       Object.defineProperty(navigator, 'clipboard', {
@@ -123,7 +123,7 @@ test('the palette shows plan stages without the recorded reason', async () => {
     await page.keyboard.press('Control+k');
     await page
       .getByRole('combobox', { name: 'Search plans or commands' })
-      .fill('Chờ duyệt');
+      .fill('awaiting review');
     const option = page
       .getByRole('listbox', { name: 'Plans and commands' })
       .getByRole('option')
@@ -171,7 +171,7 @@ test('Escape closes an open plan actions menu before leaving the plan', async ()
   try {
     await navigate(
       page,
-      `/plan/${encodeURIComponent('studio/Ledger/Cải thiện tìm kiếm')}/summary`,
+      `/plan/${encodeURIComponent('studio/Ledger/Improve search')}/summary`,
     );
     const menu = page.locator('.plan-header details.plan-actions');
     await menu.locator('summary').click();

@@ -1,3 +1,4 @@
+import { inspectTaskList } from '../plans/repo-task-lists';
 import { watch, type FSWatcher } from 'node:fs';
 import { readdir, realpath, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -16,7 +17,9 @@ export interface WatchOptions {
   failed?(error: unknown): void;
 }
 export const hasSources = (config: CollectConfig): boolean =>
-  !!config.tasksDir || !!config.projects?.some((p) => p.enabled !== false);
+  !!config.readOnlyTaskSources?.length ||
+  !!config.tasksDir ||
+  !!config.projects?.some((p) => p.enabled !== false);
 
 async function inspect(
   config: CollectConfig,
@@ -49,6 +52,11 @@ async function inspect(
     } catch {
       parts.push(config.tasksDir, 'missing');
     }
+  }
+  for (const source of config.readOnlyTaskSources ?? []) {
+    const info = await inspectTaskList(source.path);
+    parts.push(source.path, source.label, info?.size, info?.mtimeMs);
+    if (info) roots.add(dirname(source.path));
   }
   if (config.runsDir) {
     // Agent reports: one file per run; a report appends to its file.

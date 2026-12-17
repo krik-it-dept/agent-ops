@@ -11,7 +11,7 @@ plans, temporary data/AI profiles, OS fakes and frozen regression fixtures. They
 CSP, reader refresh/watch/cancellation, shared settings, Skills hash/backup guards, plan actions,
 platform adapters and updater failures.
 
-Electron flows exercise real files through Workspace/Skills/Tasks setup, live changes, archive,
+Electron flows exercise real files through Workspace/Skills/Tasks setup, live changes,
 confirmed fake trash, guarded skill writes, preferences, initial protocol activation and a fake
 update provider. Packaged smoke verifies real setup/ledger, Result IPC, resources/icons, disabled
 samples/test hooks and read-only health. These checks never install the app on the developer's PC.

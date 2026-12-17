@@ -37,7 +37,7 @@ describe.skipIf(!onWindows)('workspace identity', () => {
     expect(repoNameOf('D:\\work\\web\\')).toBe('web');
     expect(repoNameOf('D:\\')).toBe('D');
     expect(repoNameOf('\\\\server\\share')).toBe('share');
-    expect(projectDisplayName('D:\\work\\Dự án')).toBe('Dự án');
+    expect(projectDisplayName('D:\\work\\Café project')).toBe('Café project');
     expect(projectDisplayName('D:\\')).toBe('D:\\');
   });
 });

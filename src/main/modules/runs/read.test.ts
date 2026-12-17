@@ -1,7 +1,7 @@
-import { execFileSync } from 'node:child_process';
 import {
   existsSync,
   readFileSync,
+  realpathSync,
   readdirSync,
   renameSync,
   utimesSync,
@@ -9,7 +9,7 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { put, tempDir } from '../../lib/safe-io/test-helpers';
+import { put, shortPath, tempDir } from '../../lib/safe-io/test-helpers';
 import { collectOverview } from '../plans/collect';
 import { slash } from '../plans/io';
 import { ACTIVE_FOR_MS, MAX_RUNS_PER_PLAN } from './read';
@@ -105,23 +105,12 @@ describe('reading runs with plans', () => {
     'matches a report that names the plan through an 8.3 short folder name',
     async () => {
       const s = setup();
-      const longTasks = path.join(
-        path.dirname(s.tasks),
-        'tasks folder with a long name',
-      );
+      const root = realpathSync.native(path.dirname(s.tasks));
+      const longTasks = path.join(root, 'tasks folder with a long name');
       renameSync(s.tasks, longTasks);
-      const short = execFileSync(
-        'powershell.exe',
-        [
-          '-NoProfile',
-          '-NonInteractive',
-          '-Command',
-          `(New-Object -ComObject Scripting.FileSystemObject).GetFolder('${longTasks.replace(/'/g, "''")}').ShortPath`,
-        ],
-        { encoding: 'utf8', windowsHide: true },
-      ).trim();
+      const short = path.join(root, path.basename(shortPath(longTasks)));
       // 8.3 names can be turned off for a drive; nothing to prove then.
-      if (!short || short.toLowerCase() === longTasks.toLowerCase()) return;
+      if (short.toLowerCase() === longTasks.toLowerCase()) return;
       write(
         s.runs,
         record({
@@ -155,7 +144,7 @@ describe('reading runs with plans', () => {
         file: s.file,
         at: at(20),
         event: 'progress',
-        result: 'Nửa đường',
+        result: 'Halfway',
       }),
     );
     write(
@@ -215,7 +204,7 @@ describe('reading runs with plans', () => {
         updatedAt: at(20),
         // The step moved from line 2 to line 4; the run follows it by text.
         step: { line: 4, text: 'Build it', milestone: 'M1' },
-        result: 'Nửa đường',
+        result: 'Halfway',
       },
     ]);
     expect(out.plans.find((p) => p.name === 'other')!.runs).toBeUndefined();

@@ -202,14 +202,14 @@ function Stop-Exact([string[]]$Targets) {
           # are never opened for termination and already-exited PIDs (Win32 error 87) are skipped.
           $openErr = 0
           $queryHandle = [AgentOpsNative]::OpenWithError(0x00101000, $processId, [ref]$openErr)
-          if ($queryHandle -eq [IntPtr]::Zero -and $openErr -eq 5) {
-            # Kernel process rundown briefly reports ERROR_ACCESS_DENIED before the PID disappears.
-            Start-Sleep -Milliseconds 50
+          for ($retry = 0; $queryHandle -eq [IntPtr]::Zero -and $openErr -eq 5 -and $retry -lt 5; $retry++) {
+            # Kernel process rundown can report ERROR_ACCESS_DENIED before the PID disappears.
+            Start-Sleep -Milliseconds 100
             $queryHandle = [AgentOpsNative]::OpenWithError(0x00101000, $processId, [ref]$openErr)
           }
           if ($queryHandle -eq [IntPtr]::Zero) {
             if ($openErr -eq 87) { continue }
-            Out-Line "error: cannot inspect process $processId"
+            Out-Line "error: cannot inspect process $processId (OpenProcess error $openErr)"
             $code = [Math]::Max($code, 2)
             continue
           }
@@ -217,10 +217,14 @@ function Stop-Exact([string[]]$Targets) {
             if ([AgentOpsNative]::WaitForSingleObject($queryHandle, 0) -eq 0) { continue } # already exited
             $image = [AgentOpsNative]::ImagePath($queryHandle)
             if (-not $image) {
-              if ([AgentOpsNative]::WaitForSingleObject($queryHandle, 50) -eq 0) { continue }
-              Out-Line "error: cannot inspect process $processId"
-              $code = [Math]::Max($code, 2)
-              continue
+              if ([AgentOpsNative]::WaitForSingleObject($queryHandle, 500) -eq 0) { continue }
+              $image = [AgentOpsNative]::ImagePath($queryHandle)
+              if (-not $image) {
+                if ([AgentOpsNative]::WaitForSingleObject($queryHandle, 0) -eq 0) { continue }
+                Out-Line "error: cannot inspect process $processId (image path unavailable)"
+                $code = [Math]::Max($code, 2)
+                continue
+              }
             }
             if ([AgentOpsNative]::FileId($image) -ne $id) { continue } # another copy: never touched
             # PROCESS_TERMINATE | SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION

@@ -5,6 +5,7 @@
 // agent-ops.exe); never the installer, the registry or a real installation.
 
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { once } from 'node:events';
 import {
   copyFileSync,
   existsSync,
@@ -13,14 +14,16 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
+import { shortPath } from '../../lib/safe-io/test-helpers';
 
 const helper = resolve('build/installer-helper.ps1');
 const powershell = join(
@@ -33,10 +36,20 @@ const powershell = join(
 
 const roots: string[] = [];
 const children: ChildProcess[] = [];
-afterEach(() => {
-  for (const child of children.splice(0)) {
-    if (child.exitCode === null && child.signalCode === null) child.kill();
-  }
+afterEach(async () => {
+  await Promise.all(
+    children.splice(0).map(async (child) => {
+      if (
+        child.pid === undefined ||
+        child.exitCode !== null ||
+        child.signalCode !== null
+      )
+        return;
+      const exited = once(child, 'exit');
+      child.kill();
+      await exited;
+    }),
+  );
   for (const root of roots.splice(0)) {
     try {
       rmSync(root, {
@@ -140,9 +153,11 @@ describe.skipIf(process.platform !== 'win32')('installer helper', () => {
     async () => {
       const root = temp("O'Brien x ");
       const base = join(root, "Programs 'n' Ünïcode");
-      const target = join(base, 'AgentOps', 'agent-ops.exe');
-      const sibling = join(base, 'AgentOps-other', 'agent-ops.exe');
-      const nested = join(base, 'AgentOps', 'other-copy', 'agent-ops.exe');
+      // The helper enumerates by name before checking exact file identity.
+      const executable = `${basename(root)}.exe`;
+      const target = join(base, 'AgentOps', executable);
+      const sibling = join(base, 'AgentOps-other', executable);
+      const nested = join(base, 'AgentOps', 'other-copy', executable);
       const owned = await startCopy(target);
       const second = await startCopy(target);
       const siblingProcess = await startCopy(sibling);
@@ -163,7 +178,7 @@ describe.skipIf(process.platform !== 'win32')('installer helper', () => {
       // Nothing running, a missing file, invalid input.
       expect(run('stop', '-Executable', target).out).toContain('stopped=0');
       expect(
-        run('stop', '-Executable', join(root, 'missing', 'agent-ops.exe')).code,
+        run('stop', '-Executable', join(root, 'missing', executable)).code,
       ).toBe(0);
       expect(
         run('stop', '-Executable', '\\\\server\\share\\agent-ops.exe').code,
@@ -180,23 +195,9 @@ describe.skipIf(process.platform !== 'win32')('installer helper', () => {
     { timeout: 120_000 },
     async () => {
       const root = temp('short');
-      const target = join(root, 'Long Folder Name', 'agent-ops.exe');
+      const target = join(root, 'Long Folder Name', `${basename(root)}.exe`);
       const child = await startCopy(target);
-      const short = spawnSync(
-        powershell,
-        [
-          '-NoProfile',
-          '-NonInteractive',
-          '-Command',
-          '(New-Object -ComObject Scripting.FileSystemObject).GetFile($env:AO_TARGET).ShortPath',
-        ],
-        {
-          encoding: 'utf8',
-          windowsHide: true,
-          env: { ...process.env, AO_TARGET: target },
-        },
-      ).stdout.trim();
-      const result = run('stop', '-Executable', short || target);
+      const result = run('stop', '-Executable', shortPath(target));
       expect(result.code, result.out).toBe(0);
       await waitExit(child);
       expect(alive(child)).toBe(false);
@@ -208,7 +209,7 @@ describe.skipIf(process.platform !== 'win32')('installer helper', () => {
     { timeout: 120_000 },
     async () => {
       const root = temp('tree');
-      const target = join(root, 'AgentOps', 'agent-ops.exe');
+      const target = join(root, 'AgentOps', `${basename(root)}.exe`);
       const readyFile = join(root, 'ready.json');
       const crashFile = join(root, 'crash.json');
       mkdirSync(join(target, '..'), { recursive: true });
@@ -431,7 +432,8 @@ describe.skipIf(process.platform !== 'win32')('installer helper', () => {
       () => {
         const l = layout();
         goInstall(l.source);
-        expect(prepare(l).code).toBe(0);
+        const prepared = prepare(l);
+        expect(prepared.code, prepared.out).toBe(0);
         newInstall(l.source, false); // extraction stopped half-way
         const r = recover(l);
         expect(r.code, r.out).toBe(0);
@@ -466,7 +468,8 @@ describe.skipIf(process.platform !== 'win32')('installer helper', () => {
       () => {
         const l = layout();
         goInstall(l.source);
-        expect(prepare(l).code).toBe(0);
+        const prepared = prepare(l);
+        expect(prepared.code, prepared.out).toBe(0);
         const r = run(
           'bootstrap-restore',
           '-Source',
@@ -488,7 +491,8 @@ describe.skipIf(process.platform !== 'win32')('installer helper', () => {
       () => {
         const l = layout();
         goInstall(l.source);
-        expect(prepare(l).code).toBe(0);
+        const prepared = prepare(l);
+        expect(prepared.code, prepared.out).toBe(0);
         const stale = journalState(l.journal);
         writeFileSync(
           l.journal,
@@ -522,7 +526,15 @@ describe.skipIf(process.platform !== 'win32')('installer helper', () => {
       () => {
         const l = layout();
         goInstall(l.source);
-        expect(prepare(l).code).toBe(0);
+        // Start recovery at the point where the earlier install was already moved.
+        const backup = join(l.backups, 'go-install-20261111-010203');
+        mkdirSync(l.backups, { recursive: true });
+        renameSync(l.source, backup);
+        mkdirSync(join(l.journal, '..'), { recursive: true });
+        writeFileSync(
+          l.journal,
+          `backup=${backup}\r\nsource=${l.source}\r\nstate=moved\r\n`,
+        );
         newInstall(l.source);
         const r = recover(l);
         expect(r.code, r.out).toBe(0);

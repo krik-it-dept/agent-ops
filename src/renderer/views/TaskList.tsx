@@ -1,7 +1,6 @@
 import { Fragment, memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
-  archived,
   dayKey,
   filterTasks,
   fold,
@@ -16,7 +15,13 @@ import { useLedger } from '../store';
 import { execution, stepAgentMatches } from '../agents';
 import { StepAgents, StepResult } from '../components/Agents';
 import { whenLabel } from '../model';
-import { Empty, PlanLink, SourceLabel, planRoute } from '../components/ui';
+import {
+  Chevron,
+  Empty,
+  PlanLink,
+  SourceLabel,
+  planRoute,
+} from '../components/ui';
 import {
   loadPreference,
   savePreference,
@@ -88,9 +93,27 @@ const TaskRowView = memo(function TaskRowView({
       </td>
       <td>
         <PlanLink plan={plan} />
-        <small className="muted">
-          {[placeLabel(plan), step.milestone].filter(Boolean).join(' · ')}
-        </small>
+        {(() => {
+          // A repository list's section is its dated heading, often a long sentence:
+          // one short line here, the full heading on hover.
+          const section =
+            plan.source === 'repo-task-list'
+              ? (plan.milestones.find((m) => m.id === step.milestone)?.title ??
+                '')
+              : step.milestone;
+          const text = [placeLabel(plan), section].filter(Boolean).join(' · ');
+          return (
+            <small
+              className="muted"
+              title={text}
+              {...(plan.source === 'repo-task-list'
+                ? { 'data-clamp': '' }
+                : {})}
+            >
+              {text}
+            </small>
+          );
+        })()}
       </td>
       <td>
         <StepAgents plan={plan} step={step} />
@@ -182,10 +205,7 @@ export function TaskList({
   const popup = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
   const allPlans = useMemo(
-    () =>
-      snapshot && settings
-        ? snapshot.state.plans.filter((p) => !archived(p, settings))
-        : [],
+    () => (snapshot && settings ? snapshot.state.plans : []),
     [snapshot, settings],
   );
   const allRows = useMemo(
@@ -261,11 +281,14 @@ export function TaskList({
           }}
         >
           {title}{' '}
-          {sort?.column === column
-            ? sort.direction === 'asc'
-              ? '↑'
-              : '↓'
-            : '⌄'}
+          <Chevron
+            dir={
+              sort?.column === column && sort.direction === 'asc'
+                ? 'up'
+                : 'down'
+            }
+            className={sort?.column === column ? 'chevron-sorted' : undefined}
+          />
           {(column === 'status'
             ? status !== 'all'
             : column === 'work'
@@ -530,6 +553,7 @@ export function TaskList({
         {navigation.group === 'plan' && (
           <>
             <button
+              aria-label="Expand all plan groups"
               onClick={() =>
                 setNavigation((nav) => ({
                   ...nav,
@@ -543,6 +567,7 @@ export function TaskList({
               Expand all
             </button>
             <button
+              aria-label="Collapse all plan groups"
               onClick={() =>
                 setNavigation((nav) => ({
                   ...nav,
@@ -599,7 +624,7 @@ export function TaskList({
                               }))
                             }
                           >
-                            <span aria-hidden="true">{closed ? '›' : '⌄'}</span>
+                            <Chevron open={!closed} />
                             {p.name}
                           </button>
                           <PlanAttention

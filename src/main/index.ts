@@ -1,6 +1,8 @@
+import { defaultTaskLists } from './modules/plans/repo-task-lists';
 import {
   app,
   BrowserWindow,
+  clipboard,
   ipcMain,
   nativeTheme,
   session,
@@ -8,7 +10,13 @@ import {
   protocol,
   dialog,
 } from 'electron';
-import { mkdirSync, mkdtempSync, readSync, rmSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readSync,
+  rmSync,
+} from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { execFile } from 'node:child_process';
 import { join, resolve } from 'node:path';
@@ -18,7 +26,7 @@ import { registerApplicationIpc } from './ipc/registry';
 import { activationEvent, publishEvent } from './ipc/events';
 import { createRuntime } from './modules/runtime/services';
 import createCollectorWorker from './modules/ledger/collector.worker?nodeWorker';
-import { applyWindowTheme, createWindow } from './window';
+import { applyWindowTheme, createWindow, hiddenForTests } from './window';
 import { guardWebContents } from './modules/runtime/security';
 import { APP_DOCUMENT, assetHandler } from './modules/runtime/assets';
 import {
@@ -55,6 +63,20 @@ import {
 import { checkHealth } from './modules/runtime/health';
 import { prepareDataFolder } from './modules/runtime/startup';
 import { REPORT_FLAG, runReport } from './modules/runs';
+import { orcaExecutable, processRunner } from './modules/orca';
+import { agentSkillsFolder, catalogGit } from './modules/catalog';
+import { backupGit, ghRunner } from './modules/backup';
+import {
+  MISTAKE_FLAG,
+  PROOF_FLAG,
+  runMistake,
+  runProof,
+} from './modules/mistakes';
+import { parseConfig, validAgentDataDir } from './modules/settings/config';
+import { SCORECARD_FLAG, runScorecard } from './modules/scorecard';
+import { DEFAULT_READINESS } from '../shared/contracts';
+import { streamRunner } from './modules/mcp';
+import { runSuggestions, SUGGESTIONS_FLAG } from './modules/suggestions';
 import {
   HANDOFF_FLAG,
   HOOK_FLAG,
@@ -88,6 +110,43 @@ function readStdin(limit = 1 << 20): string {
   return Buffer.concat(chunks).toString('utf8');
 }
 
+/** The owner's Agent data folder from config.json, or '' (logs then go to the data folder). */
+function agentDataDirSetting(dataDir: string): string {
+  try {
+    const dir = parseConfig(
+      readFileSync(join(dataDir, 'config.json'), 'utf8'),
+    ).agentDataDir;
+    return validAgentDataDir(dir) ? dir : '';
+  } catch {
+    return '';
+  }
+}
+
+/** The Tasks folder from config.json, or ''. */
+function tasksDirSetting(dataDir: string): string {
+  try {
+    return parseConfig(readFileSync(join(dataDir, 'config.json'), 'utf8'))
+      .tasksDir;
+  } catch {
+    return '';
+  }
+}
+
+/** The owner's readiness thresholds from config.json, or the defaults. */
+function readinessSetting(dataDir: string) {
+  try {
+    return parseConfig(readFileSync(join(dataDir, 'config.json'), 'utf8'))
+      .readiness;
+  } catch {
+    return { ...DEFAULT_READINESS };
+  }
+}
+
+/** Where a log command looks for the bot folder it runs in: the real home only in the installed app. */
+function logBotHome(): string | undefined {
+  return app.isPackaged ? homedir() : process.env.AGENT_OPS_ORCA_HOME;
+}
+
 /**
  * Command mode for agents and AI client hooks: record one report, handoff or
  * hook event and exit. It takes no single-instance lock, opens no window and
@@ -106,7 +165,15 @@ async function commandMode(flag: string): Promise<void> {
       ? 'report'
       : flag === HANDOFF_FLAG
         ? 'handoff'
-        : 'hook';
+        : flag === MISTAKE_FLAG
+          ? 'mistake'
+          : flag === PROOF_FLAG
+            ? 'proof'
+            : flag === SCORECARD_FLAG
+              ? 'scorecard'
+              : flag === SUGGESTIONS_FLAG
+                ? 'suggestions'
+                : 'hook';
   let outcome;
   try {
     const dataDir = resolveDataDir({
@@ -119,7 +186,51 @@ async function commandMode(flag: string): Promise<void> {
         ? await runReport(args, { dataDir })
         : flag === HANDOFF_FLAG
           ? await runHandoff(args, { dataDir, cwd: process.cwd() })
-          : await runHook(readStdin(), { dataDir });
+          : flag === MISTAKE_FLAG || flag === PROOF_FLAG
+            ? await (flag === MISTAKE_FLAG ? runMistake : runProof)(args, {
+                dataDir,
+                agentDataDir: agentDataDirSetting(dataDir),
+                cwd: process.cwd(),
+                ...(logBotHome() ? { homeDir: logBotHome()! } : {}),
+              })
+            : flag === SCORECARD_FLAG
+              ? await runScorecard(args, {
+                  dataDir,
+                  agentDataDir: agentDataDirSetting(dataDir),
+                  thresholds: readinessSetting(dataDir),
+                  ...(logBotHome()
+                    ? {
+                        homeDir: logBotHome()!,
+                        // A read-only catalog scan, to show approved fixes as applied.
+                        catalog: {
+                          homes: {
+                            homeDir: logBotHome()!,
+                            roamingAppData: join(
+                              logBotHome()!,
+                              'AppData',
+                              'Roaming',
+                            ),
+                            agentSkillsDir: agentSkillsFolder(
+                              tasksDirSetting(dataDir),
+                              process.env,
+                              logBotHome()!,
+                            ),
+                          },
+                          git: catalogGit,
+                        },
+                      }
+                    : {}),
+                })
+              : flag === SUGGESTIONS_FLAG
+                ? await runSuggestions(args, {
+                    dataDir,
+                    agentDataDir: agentDataDirSetting(dataDir),
+                    tasksDir: tasksDirSetting(dataDir),
+                    // The catalog reads the real home only in the installed app,
+                    // like the running app; otherwise the data folder's profile.
+                    homeDir: logBotHome() ?? join(dataDir, 'profile'),
+                  })
+                : await runHook(readStdin(), { dataDir });
   } catch {
     outcome = {
       code: flag === HOOK_FLAG ? 0 : 1,
@@ -144,7 +255,15 @@ async function commandMode(flag: string): Promise<void> {
 
 // Resolve once, before Chromium starts or single-instance locking touches a profile.
 async function entry(): Promise<void> {
-  for (const flag of [REPORT_FLAG, HANDOFF_FLAG, HOOK_FLAG])
+  for (const flag of [
+    REPORT_FLAG,
+    HANDOFF_FLAG,
+    HOOK_FLAG,
+    MISTAKE_FLAG,
+    PROOF_FLAG,
+    SCORECARD_FLAG,
+    SUGGESTIONS_FLAG,
+  ])
     if (process.argv.includes(flag)) return commandMode(flag);
   const dataDir = resolveDataDir({
     env: process.env,
@@ -271,6 +390,7 @@ async function entry(): Promise<void> {
         dataDir,
         core: () => runtime?.core,
         ledger: () => runtime?.ledger,
+        catalogFolders: () => runtime?.catalog.folders() ?? [],
         fixedDrive:
           testPorts?.fixedDrive ??
           fixedDriveProbe(
@@ -332,6 +452,12 @@ async function entry(): Promise<void> {
         void shutdown().finally(() => app.quit());
       });
 
+      // Hidden test windows must keep painting although nothing is on screen.
+      if (hiddenForTests(app.isPackaged))
+        app.commandLine.appendSwitch(
+          'disable-features',
+          'CalculateNativeWinOcclusion',
+        );
       void app
         .whenReady()
         .then(async () => {
@@ -437,9 +563,76 @@ async function entry(): Promise<void> {
               afterInstallFailed: () => runtime!.afterInstallFailed(),
               log: (level, message) => platform.logger.write(level, message),
             });
+          // Bots are read from the real Orca only by the installed app, or in development
+          // when AGENT_OPS_ORCA_HOME names the home folder on purpose. Tests and smoke never do.
+          const orcaHome = installedRuntime(scope)
+            ? homedir()
+            : !app.isPackaged
+              ? process.env.AGENT_OPS_ORCA_HOME
+              : undefined;
           const currentRuntime = createRuntime({
             dataDir,
+            ...(installedRuntime(scope) ||
+            (!app.isPackaged &&
+              !process.env.AGENT_OPS_DATA_DIR &&
+              process.env.AGENT_OPS_TEST_HIDDEN_WINDOW !== '1')
+              ? { defaultTaskLists: defaultTaskLists() }
+              : {}),
             profileDir,
+            ...(orcaHome && process.env.LOCALAPPDATA
+              ? {
+                  orca: {
+                    homeDir: orcaHome,
+                    runner: processRunner(
+                      orcaExecutable(process.env.LOCALAPPDATA),
+                    ),
+                  },
+                  // Used only when the owner presses the MCP check button.
+                  mcp: {
+                    runner: streamRunner(
+                      orcaExecutable(process.env.LOCALAPPDATA),
+                    ),
+                  },
+                }
+              : {}),
+            mistakesChanged: (event) => {
+              publishEvent(
+                currentWindow.webContents,
+                'mistakes:changed',
+                event,
+              );
+            },
+            // The Rules & skills catalog reads the same home folder as bots, and only then.
+            ...(orcaHome
+              ? {
+                  catalog: {
+                    homeDir: orcaHome,
+                    roamingAppData: join(orcaHome, 'AppData', 'Roaming'),
+                    git: catalogGit,
+                  },
+                }
+              : {}),
+            // Backup reads the same bot folders, and runs once a day only in the installed app.
+            ...(orcaHome
+              ? {
+                  backup: {
+                    git: backupGit,
+                    gh: ghRunner,
+                    daily: installedRuntime(scope),
+                  },
+                }
+              : {}),
+            backupChanged: (event) => {
+              publishEvent(currentWindow.webContents, 'backup:changed', event);
+            },
+            // "Copy message for bot" only; the app never sends a message itself.
+            clipboard,
+            mcpChanged: (event) => {
+              publishEvent(currentWindow.webContents, 'mcp:changed', event);
+            },
+            botsChanged: (event) => {
+              publishEvent(currentWindow.webContents, 'bots:changed', event);
+            },
             version: app.getVersion(),
             worker: createCollectorWorker,
             updater,
@@ -492,6 +685,8 @@ async function entry(): Promise<void> {
                 senderScope: String(currentWindow.webContents.id),
                 activate: (target) => desktop?.open(target),
                 openExternal: (url) => shell.openExternal(url),
+                catalogFolder: async (id) =>
+                  (await runtime?.catalog.folder(id)) ?? null,
               }),
               'app:renderer-ready': () => {
                 rendererReady = true;
@@ -515,6 +710,14 @@ async function entry(): Promise<void> {
             },
           });
           runtime = currentRuntime;
+          const followVisibility = () =>
+            currentRuntime.orca.setVisible(
+              !currentWindow.isDestroyed() &&
+                currentWindow.isVisible() &&
+                !currentWindow.isMinimized(),
+            );
+          for (const name of ['show', 'hide', 'minimize', 'restore'] as const)
+            currentWindow.on(name as 'show', followVisibility);
           shutdown = async () => {
             await currentRuntime.stop();
             platform.dispose();
@@ -581,13 +784,20 @@ async function entry(): Promise<void> {
   await launch();
 }
 void entry().catch((error: unknown) => {
-  if (process.argv.includes(REPORT_FLAG)) {
-    process.stderr.write(
-      'Agent Ops report: The report command could not start safely.\n',
-      () => app.exit(1),
-    );
-    return;
-  }
+  for (const [flag, label] of [
+    [REPORT_FLAG, 'report'],
+    [MISTAKE_FLAG, 'mistake'],
+    [PROOF_FLAG, 'proof'],
+    [SCORECARD_FLAG, 'scorecard'],
+    [SUGGESTIONS_FLAG, 'suggestions'],
+  ] as const)
+    if (process.argv.includes(flag)) {
+      process.stderr.write(
+        `Agent Ops ${label}: The ${label} command could not start safely.\n`,
+        () => app.exit(1),
+      );
+      return;
+    }
   if (process.argv.includes('--health-check')) {
     process.stdout.write(
       JSON.stringify({
