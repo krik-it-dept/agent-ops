@@ -1,0 +1,77 @@
+import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+/**
+ * Command mode (`--report`, `--handoff`, `--hook`) needs a Chromium profile
+ * folder, but Chromium keeps writing to it while it shuts down, so a per-call
+ * folder cannot be removed reliably. Instead each call claims a slot folder
+ * under one parent in the temporary folder and never removes it: the folder is
+ * reused by a later call. A slot belongs to one process at a time, recorded in
+ * a lock file holding that process id; a lock whose process has ended is free.
+ * Concurrent calls therefore never share a folder and never wait, and the
+ * number of folders is bounded by the peak number of simultaneous calls.
+ */
+export const COMMAND_PROFILE_PARENT = 'agent-ops-command';
+
+export interface CommandProfileOptions {
+  tempDir: string;
+  pid: number;
+  isAlive?: (pid: number) => boolean;
+}
+
+function processAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    // EPERM means the process exists but belongs to someone else.
+    return (err as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
+export function claimCommandProfile(options: CommandProfileOptions): string {
+  const { tempDir, pid, isAlive = processAlive } = options;
+  const parent = join(tempDir, COMMAND_PROFILE_PARENT);
+  // Not recursive: a missing temporary folder must fail, as it always did.
+  try {
+    mkdirSync(parent);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+  }
+  for (let slot = 0; ; slot++) {
+    const folder = join(parent, `slot-${slot}`);
+    const lock = `${folder}.lock`;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        writeFileSync(lock, String(pid), { flag: 'wx' });
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+        const owner = Number.parseInt(safeRead(lock), 10);
+        if (owner === pid || !Number.isFinite(owner) || !isAlive(owner)) {
+          // A finished call left it: take it over. Two calls racing for the
+          // same stale lock at worst share one folder, which is harmless.
+          if (attempt === 0) {
+            try {
+              unlinkSync(lock);
+            } catch {
+              /* Someone else took it over first; try the next slot. */
+              break;
+            }
+            continue;
+          }
+        }
+        break;
+      }
+      mkdirSync(folder, { recursive: true });
+      return folder;
+    }
+  }
+}
+
+function safeRead(file: string): string {
+  try {
+    return readFileSync(file, 'utf8');
+  } catch {
+    return '';
+  }
+}
