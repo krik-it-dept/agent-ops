@@ -15,8 +15,8 @@ export function releaseVersion(packageVersion, env) {
   if (!STABLE.test(packageVersion)) {
     throw new Error(`package.json version ${packageVersion} is not MAJOR.MINOR.PATCH.`);
   }
-  if (env.GITHUB_REF_TYPE === 'tag') {
-    const tag = env.GITHUB_REF_NAME ?? '';
+  if (env.GITHUB_REF_TYPE === 'tag' || env.AO_TEST_TAG) {
+    const tag = env.AO_TEST_TAG ?? env.GITHUB_REF_NAME ?? '';
     if (!/^v/.test(tag) || !STABLE.test(tag.slice(1))) {
       throw new Error(`Tag ${tag} is not a stable vMAJOR.MINOR.PATCH version.`);
     }

@@ -27,8 +27,7 @@ jobs:
       - name: Package 1.4.1 (exact release version, as a tagged build; nothing is tagged)
         shell: pwsh
         env:
-          GITHUB_REF_TYPE: tag
-          GITHUB_REF_NAME: v1.4.1
+          AO_TEST_TAG: v1.4.1 # throwaway-branch-only override in scripts/release/version.mjs; the runner reserves GITHUB_REF_*
         run: npm run package
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

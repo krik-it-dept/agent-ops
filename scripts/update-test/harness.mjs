@@ -63,7 +63,8 @@ function walk(dir, base = dir, acc = {}) {
     const p = join(dir, e.name);
     if (e.isDirectory()) walk(p, base, acc);
     else {
-      const buf = readFileSync(p);
+      let buf;
+      try { buf = readFileSync(p); } catch (e) { acc[relative(base, p).replaceAll('\\', '/')] = { len: -1, sha: `unreadable:${e.code}`, head: () => '' }; continue; }
       acc[relative(base, p).replaceAll('\\', '/')] = { len: buf.length, sha: createHash('sha256').update(buf).digest('hex'), head: (n) => createHash('sha256').update(buf.subarray(0, n)).digest('hex') };
     }
   }
@@ -206,6 +207,7 @@ await step('update to 1.4.1', async () => {
   if (mode === 'installer') {
     // electron-updater: spawn(installer, ['--updated', '/S', '--force-run'], { detached: true, stdio: 'ignore' })
     const c = spawn(newSetup, ['--updated', '/S', '--force-run'], { detached: true, stdio: 'ignore' });
+    c.on('error', (e) => errors.push(`installer spawn: ${e}`));
     c.unref();
     result.steps.installerPid = c.pid;
   } else {
@@ -308,4 +310,4 @@ const md = [`## Update test (${mode})`, '', '```json', JSON.stringify(result, nu
 writeFileSync(join(out, 'summary.md'), md);
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md + '\n');
 feed?.close();
-process.exit(0);
+process.exit(errors.length ? 1 : 0);
