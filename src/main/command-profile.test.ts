@@ -1,4 +1,10 @@
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -57,5 +63,23 @@ describe('claimCommandProfile', () => {
     const second = run(2000, 5);
     expect(new Set(second)).toEqual(new Set(first));
     expect(slots()).toHaveLength(5);
+  });
+
+  it('does not take a slot whose lock is still being written', () => {
+    const parent = join(temp, COMMAND_PROFILE_PARENT);
+    mkdirSync(parent);
+    writeFileSync(join(parent, 'slot-0.lock'), '');
+    const folder = claimCommandProfile({
+      tempDir: temp,
+      pid: 7,
+      isAlive: () => false,
+    });
+    expect(folder).toBe(join(parent, 'slot-1'));
+  });
+
+  it('fails when the temporary folder is missing', () => {
+    expect(() =>
+      claimCommandProfile({ tempDir: join(temp, 'missing'), pid: 1 }),
+    ).toThrow();
   });
 });

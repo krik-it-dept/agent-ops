@@ -1,4 +1,10 @@
-import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  readFileSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 
 /**
@@ -47,7 +53,12 @@ export function claimCommandProfile(options: CommandProfileOptions): string {
       } catch (err) {
         if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
         const owner = Number.parseInt(safeRead(lock), 10);
-        if (owner === pid || !Number.isFinite(owner) || !isAlive(owner)) {
+        // An empty lock is a claim still being written; only an old one is stale.
+        const pending = !Number.isFinite(owner) && recentlyChanged(lock);
+        if (
+          !pending &&
+          (owner === pid || !Number.isFinite(owner) || !isAlive(owner))
+        ) {
           // A finished call left it: take it over. Two calls racing for the
           // same stale lock at worst share one folder, which is harmless.
           if (attempt === 0) {
@@ -73,5 +84,13 @@ function safeRead(file: string): string {
     return readFileSync(file, 'utf8');
   } catch {
     return '';
+  }
+}
+
+function recentlyChanged(file: string): boolean {
+  try {
+    return Date.now() - statSync(file).mtimeMs < 5_000;
+  } catch {
+    return false;
   }
 }
