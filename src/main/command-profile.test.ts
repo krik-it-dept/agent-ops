@@ -82,4 +82,38 @@ describe('claimCommandProfile', () => {
       claimCommandProfile({ tempDir: join(temp, 'missing'), pid: 1 }),
     ).toThrow();
   });
+
+  it('never gives two calls racing for one stale lock the same folder', () => {
+    const parent = join(temp, COMMAND_PROFILE_PARENT);
+    mkdirSync(parent);
+    writeFileSync(join(parent, 'slot-0.lock'), '1'); // owner 1 has ended
+    let second = '';
+    let racing = false;
+    // The first call has read the stale lock and is checking the owner when
+    // the second call runs through the whole takeover.
+    const isAlive = (pid: number) => {
+      if (pid === 2) return true;
+      if (!racing) {
+        racing = true;
+        second = claimCommandProfile({ tempDir: temp, pid: 2, isAlive });
+      }
+      return false;
+    };
+    const first = claimCommandProfile({ tempDir: temp, pid: 3, isAlive });
+    expect(second).toBe(join(parent, 'slot-0'));
+    expect(first).toBe(join(parent, 'slot-1'));
+  });
+
+  it('uses the next slot while another call is taking a lock over', () => {
+    const parent = join(temp, COMMAND_PROFILE_PARENT);
+    mkdirSync(parent);
+    writeFileSync(join(parent, 'slot-0.lock'), '1');
+    writeFileSync(join(parent, 'slot-0.lock.takeover'), '2');
+    const folder = claimCommandProfile({
+      tempDir: temp,
+      pid: 3,
+      isAlive: () => false,
+    });
+    expect(folder).toBe(join(parent, 'slot-1'));
+  });
 });

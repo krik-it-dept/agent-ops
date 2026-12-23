@@ -46,35 +46,64 @@ export function claimCommandProfile(options: CommandProfileOptions): string {
   }
   for (let slot = 0; ; slot++) {
     const folder = join(parent, `slot-${slot}`);
-    const lock = `${folder}.lock`;
-    for (let attempt = 0; attempt < 2; attempt++) {
+    if (!claimLock(`${folder}.lock`, pid, isAlive)) continue;
+    mkdirSync(folder, { recursive: true });
+    return folder;
+  }
+}
+
+/** True when the lock file is free: no call owns it, or its owner has ended. */
+function isStale(
+  lock: string,
+  pid: number,
+  isAlive: (pid: number) => boolean,
+): boolean {
+  const owner = Number.parseInt(safeRead(lock), 10);
+  // An empty lock is a claim still being written; only an old one is stale.
+  if (!Number.isFinite(owner)) return !recentlyChanged(lock);
+  return owner === pid || !isAlive(owner);
+}
+
+function claimLock(
+  lock: string,
+  pid: number,
+  isAlive: (pid: number) => boolean,
+): boolean {
+  try {
+    writeFileSync(lock, String(pid), { flag: 'wx' });
+    return true;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+  }
+  if (!isStale(lock, pid, isAlive)) return false;
+  // Taking over a stale lock is serialised by a second exclusive file, and the
+  // lock is judged again inside it, so two calls can never both take it over.
+  // The loser simply uses the next slot.
+  const mutex = `${lock}.takeover`;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      writeFileSync(mutex, String(pid), { flag: 'wx' });
+      break;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+      // A takeover lasts milliseconds; an old mutex means a call died inside it.
+      if (attempt > 0 || recentlyChanged(mutex)) return false;
       try {
-        writeFileSync(lock, String(pid), { flag: 'wx' });
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
-        const owner = Number.parseInt(safeRead(lock), 10);
-        // An empty lock is a claim still being written; only an old one is stale.
-        const pending = !Number.isFinite(owner) && recentlyChanged(lock);
-        if (
-          !pending &&
-          (owner === pid || !Number.isFinite(owner) || !isAlive(owner))
-        ) {
-          // A finished call left it: take it over. Two calls racing for the
-          // same stale lock at worst share one folder, which is harmless.
-          if (attempt === 0) {
-            try {
-              unlinkSync(lock);
-            } catch {
-              /* Someone else took it over first; try the next slot. */
-              break;
-            }
-            continue;
-          }
-        }
-        break;
+        unlinkSync(mutex);
+      } catch {
+        return false;
       }
-      mkdirSync(folder, { recursive: true });
-      return folder;
+    }
+  }
+  try {
+    if (!isStale(lock, pid, isAlive)) return false;
+    writeFileSync(lock, String(pid));
+    return true;
+  } finally {
+    try {
+      unlinkSync(mutex);
+    } catch {
+      /* Already gone. */
     }
   }
 }
