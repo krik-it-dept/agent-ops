@@ -102,7 +102,8 @@ async function commandMode(flag: string): Promise<void> {
   app.disableHardwareAcceleration();
   app.commandLine.appendSwitch('in-process-gpu');
   app.commandLine.appendSwitch('disable-gpu-shader-disk-cache');
-  const profile = claimCommandProfile({ tempDir: tmpdir(), pid: process.pid });
+  // The slot stays claimed until this process ends.
+  const profile = claimCommandProfile({ tempDir: tmpdir() }).folder;
   app.setPath('appData', profile);
   app.setPath('userData', profile);
   app.setPath('sessionData', join(profile, 'chromium'));
@@ -586,6 +587,21 @@ void entry().catch((error: unknown) => {
   if (process.argv.includes(REPORT_FLAG)) {
     process.stderr.write(
       'Agent Ops report: The report command could not start safely.\n',
+      () => app.exit(1),
+    );
+    return;
+  }
+  // Command mode never opens a window or a dialog: a hook always exits 0.
+  if (process.argv.includes(HOOK_FLAG)) {
+    process.stderr.write(
+      'Agent Ops hook: The hook command could not start safely.\n',
+      () => app.exit(0),
+    );
+    return;
+  }
+  if (process.argv.includes(HANDOFF_FLAG)) {
+    process.stderr.write(
+      'Agent Ops handoff: The handoff command could not start safely.\n',
       () => app.exit(1),
     );
     return;

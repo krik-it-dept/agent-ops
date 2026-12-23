@@ -1,9 +1,10 @@
 import {
+  closeSync,
+  constants,
+  lstatSync,
   mkdirSync,
-  readFileSync,
-  statSync,
-  unlinkSync,
-  writeFileSync,
+  mkdtempSync,
+  openSync,
 } from 'node:fs';
 import { join } from 'node:path';
 
@@ -11,115 +12,91 @@ import { join } from 'node:path';
  * Command mode (`--report`, `--handoff`, `--hook`) needs a Chromium profile
  * folder, but Chromium keeps writing to it while it shuts down, so a per-call
  * folder cannot be removed reliably. Instead each call claims a slot folder
- * under one parent in the temporary folder and never removes it: the folder is
- * reused by a later call. A slot belongs to one process at a time, recorded in
- * a lock file holding that process id; a lock whose process has ended is free.
- * Concurrent calls therefore never share a folder and never wait, and the
- * number of folders is bounded by the peak number of simultaneous calls.
+ * under one parent in the temporary folder and never removes it: a later call
+ * reuses it.
+ *
+ * A slot belongs to the call that holds `slot-N.lock` open with an exclusive
+ * share mode (libuv `UV_FS_O_EXLOCK`, Windows share mode 0). Windows releases
+ * it the moment the process ends, however it ends, so there are no stale
+ * locks, no process ids to check and no takeover to race for; the content of
+ * an old lock file is never read. Concurrent calls get different slots and
+ * never wait.
+ *
+ * Claiming never fails a call because of a bad slot (a plain file, no
+ * permission, a link): that slot is skipped, and when no slot works the call
+ * gets its own folder as before. Only an unusable temporary folder throws.
  */
 export const COMMAND_PROFILE_PARENT = 'agent-ops-command';
+export const MAX_COMMAND_SLOTS = 128;
+/** libuv `UV_FS_O_EXLOCK`: not in `fs.constants`, honoured on Windows only. */
+const EXCLUSIVE = 0x10000000;
+
+export interface CommandProfile {
+  folder: string;
+  /** Gives the slot back early. A command-mode process never needs this. */
+  release(): void;
+}
 
 export interface CommandProfileOptions {
   tempDir: string;
-  pid: number;
-  isAlive?: (pid: number) => boolean;
+  maxSlots?: number;
+  /** Injected so tests can run the Windows-only locking path or the fallback. */
+  platform?: NodeJS.Platform;
 }
 
-function processAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (err) {
-    // EPERM means the process exists but belongs to someone else.
-    return (err as NodeJS.ErrnoException).code === 'EPERM';
-  }
-}
-
-export function claimCommandProfile(options: CommandProfileOptions): string {
-  const { tempDir, pid, isAlive = processAlive } = options;
+export function claimCommandProfile(
+  options: CommandProfileOptions,
+): CommandProfile {
+  const {
+    tempDir,
+    maxSlots = MAX_COMMAND_SLOTS,
+    platform = process.platform,
+  } = options;
   const parent = join(tempDir, COMMAND_PROFILE_PARENT);
-  // Not recursive: a missing temporary folder must fail, as it always did.
-  try {
-    mkdirSync(parent);
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
-  }
-  for (let slot = 0; ; slot++) {
-    const folder = join(parent, `slot-${slot}`);
-    if (!claimLock(`${folder}.lock`, pid, isAlive)) continue;
-    mkdirSync(folder, { recursive: true });
-    return folder;
-  }
-}
-
-/** True when the lock file is free: no call owns it, or its owner has ended. */
-function isStale(
-  lock: string,
-  pid: number,
-  isAlive: (pid: number) => boolean,
-): boolean {
-  const owner = Number.parseInt(safeRead(lock), 10);
-  // An empty lock is a claim still being written; only an old one is stale.
-  if (!Number.isFinite(owner)) return !recentlyChanged(lock);
-  return owner === pid || !isAlive(owner);
-}
-
-function claimLock(
-  lock: string,
-  pid: number,
-  isAlive: (pid: number) => boolean,
-): boolean {
-  try {
-    writeFileSync(lock, String(pid), { flag: 'wx' });
-    return true;
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
-  }
-  if (!isStale(lock, pid, isAlive)) return false;
-  // Taking over a stale lock is serialised by a second exclusive file, and the
-  // lock is judged again inside it, so two calls can never both take it over.
-  // The loser simply uses the next slot.
-  const mutex = `${lock}.takeover`;
-  for (let attempt = 0; ; attempt++) {
-    try {
-      writeFileSync(mutex, String(pid), { flag: 'wx' });
-      break;
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
-      // A takeover lasts milliseconds; an old mutex means a call died inside it.
-      if (attempt > 0 || recentlyChanged(mutex)) return false;
+  if (platform === 'win32' && usableDirectory(parent, true)) {
+    for (let slot = 0; slot < maxSlots; slot++) {
+      const folder = join(parent, `slot-${slot}`);
+      let handle: number;
       try {
-        unlinkSync(mutex);
+        handle = openSync(
+          `${folder}.lock`,
+          constants.O_CREAT | constants.O_RDWR | EXCLUSIVE,
+        );
       } catch {
-        return false;
+        continue; // In use by another call, or not usable: next slot.
       }
+      if (usableDirectory(folder, false)) {
+        return { folder, release: () => closeQuietly(handle) };
+      }
+      closeQuietly(handle);
     }
   }
-  try {
-    if (!isStale(lock, pid, isAlive)) return false;
-    writeFileSync(lock, String(pid));
-    return true;
-  } finally {
-    try {
-      unlinkSync(mutex);
-    } catch {
-      /* Already gone. */
-    }
-  }
+  // One folder for this call alone. A missing temporary folder still throws.
+  return {
+    folder: mkdtempSync(join(tempDir, 'agent-ops-report-')),
+    release: () => undefined,
+  };
 }
 
-function safeRead(file: string): string {
+/** True when `folder` is a real directory (not a file or link), creating it if wanted. */
+function usableDirectory(folder: string, parentFolder: boolean): boolean {
   try {
-    return readFileSync(file, 'utf8');
-  } catch {
-    return '';
+    // A missing temporary folder must not be created here: it is an error.
+    mkdirSync(folder, { recursive: !parentFolder });
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') return false;
   }
-}
-
-function recentlyChanged(file: string): boolean {
   try {
-    return Date.now() - statSync(file).mtimeMs < 5_000;
+    return lstatSync(folder).isDirectory();
   } catch {
     return false;
+  }
+}
+
+function closeQuietly(handle: number): void {
+  try {
+    closeSync(handle);
+  } catch {
+    /* Already closed. */
   }
 }
