@@ -3,6 +3,17 @@
 Each release section becomes the GitHub release notes and the in-app update notes.
 The release workflow takes the section whose heading starts with the pushed tag.
 
+## v1.4.1 - Hook calls leave no temporary folders
+
+- **No more temporary folders from hook calls.** Every `--hook`, `--report` and
+  `--handoff` call used to leave an `agent-ops-report-*` folder in the Windows
+  temporary folder (about 10,000 a day, tens of GB). Calls now reuse a small set
+  of folders, one per call running at the same moment, so nothing new is left
+  behind and calls are faster. Output and exit codes are unchanged. Folders left
+  by earlier versions are not removed by this update.
+- **Behind the scenes.** Secret scanning in the project's checks now reads only
+  changed commits with a pinned, checksum-verified Gitleaks.
+
 ## v1.4.0 - Sessions, handoffs and agent workload table
 
 - **Hand off before a clear.** Agents write a short handoff note with
