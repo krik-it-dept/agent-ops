@@ -77,7 +77,9 @@ jobs:
         with:
           name: release-assets
           if-no-files-found: error
-          retention-days: 7
+          # The same files go into the draft release; the artifact only crosses jobs.
+          # Re-running only the publish job works for 24 hours; later, re-run all jobs.
+          retention-days: 1
           path: |
             dist/electron/agent-ops-setup-*.exe
             dist/electron/agent-ops-setup-*.exe.blockmap
