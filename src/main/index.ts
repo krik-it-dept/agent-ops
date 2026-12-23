@@ -97,6 +97,11 @@ function readStdin(limit = 1 << 20): string {
  * Chromium still writes to it while exiting, so it is never removed.
  */
 async function commandMode(flag: string): Promise<void> {
+  // No separate GPU process: it can outlive this one and keep writing to the
+  // reused profile folder. No shader disk cache either.
+  app.disableHardwareAcceleration();
+  app.commandLine.appendSwitch('in-process-gpu');
+  app.commandLine.appendSwitch('disable-gpu-shader-disk-cache');
   const profile = claimCommandProfile({ tempDir: tmpdir(), pid: process.pid });
   app.setPath('appData', profile);
   app.setPath('userData', profile);
