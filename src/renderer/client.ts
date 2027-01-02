@@ -1,3 +1,4 @@
+import { readViewLayouts } from '../shared/contracts';
 import type {
   AgentOpsBridge,
   AgentOpsClient,
@@ -92,6 +93,7 @@ export function selectBridge(): { client: AgentOpsClient; fixture: boolean } {
             }
             const theme = query.get('theme') || saved.theme;
             return {
+              viewLayouts: readViewLayouts(saved.viewLayouts),
               ...(['system', 'light', 'dark'].includes(String(theme))
                 ? { theme: theme as 'system' | 'light' | 'dark' }
                 : {}),
@@ -102,9 +104,6 @@ export function selectBridge(): { client: AgentOpsClient; fixture: boolean } {
                 : {}),
               ...(typeof saved.shortcuts === 'boolean'
                 ? { shortcuts: saved.shortcuts }
-                : {}),
-              ...(typeof saved.autoArchiveDone === 'boolean'
-                ? { autoArchiveDone: saved.autoArchiveDone }
                 : {}),
             };
           })(),

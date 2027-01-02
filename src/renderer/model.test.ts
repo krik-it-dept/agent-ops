@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   acceptSnapshot,
   activityFor,
-  archived,
   dayLabel,
   filterTasks,
   findPlan,
@@ -161,20 +160,6 @@ describe('source-backed ledger state', () => {
   ])('labels %s without animation or inferred completion', (stage, tone) => {
     expect(statusTone(stage!)).toBe(tone);
   });
-  it('archives only by explicit choice or source Done, with false overriding automatic archiving', () => {
-    const { settings } = fixtureData();
-    const p = samplePlan();
-    settings.autoArchiveDone = true;
-    expect(archived(p, settings)).toBe(false);
-    p.status = 'Done';
-    expect(archived(p, settings)).toBe(true);
-    settings.planArchive = { [planKey(p)]: false };
-    expect(archived(p, settings)).toBe(false);
-    p.status = 'Implementing';
-    settings.planArchive[planKey(p)] = true;
-    expect(archived(p, settings)).toBe(true);
-    expect(p.status).toBe('Implementing');
-  });
   it('counts blocked/waiting/open questions/stale plans as attention without filtering individual tasks', () => {
     const data = fixtureData(),
       p = samplePlan();
@@ -213,8 +198,8 @@ describe('task filters and natural sorting', () => {
       ...base,
       status: 'doing',
       plans: [planKey(p)],
-      query: 'kiểm',
-      work: 'tìm',
+      query: 'test',
+      work: 'search',
     });
     expect(result).toHaveLength(1);
     expect(result[0]!.step.status).toBe('doing');
@@ -238,12 +223,19 @@ describe('task filters and natural sorting', () => {
     }
     expect(JSON.stringify(rows)).toBe(original);
   });
-  it('uses Vietnamese accent folding and natural numeric text order', () => {
+  it('uses accent folding and natural numeric text order', () => {
     const many = [samplePlan('Plan 10'), samplePlan('Plan 2')];
+    many[0]!.steps[3]!.text = 'Vérifier le café đồng bộ #12';
     const data = fixtureData();
     data.snapshot.state.plans = many;
     const r = taskRows(acceptSnapshot(null, data.snapshot).state.plans);
-    expect(filterTasks(r, { ...base, query: 'xac minh' })).toHaveLength(2);
+    expect(filterTasks(r, { ...base, query: 'verify result' })).toHaveLength(1);
+    expect(filterTasks(r, { ...base, query: 'verifier le cafe' })).toHaveLength(
+      1,
+    );
+    // D with stroke folds to d.
+    expect(filterTasks(r, { ...base, query: 'dong bo' })).toHaveLength(1);
+    expect(filterTasks(r, { ...base, query: 'Đồng Bộ' })).toHaveLength(1);
     expect(
       filterTasks(r, {
         ...base,
@@ -306,7 +298,12 @@ describe('private navigation and history', () => {
     expect(participation(other!).agents).toEqual([]);
   });
   it('maps Ctrl+1..4 to the work views and keeps the current search and agent filter', () => {
-    expect(VIEW_SHORTCUTS).toEqual(['/', '/list', '/board', '/timeline']);
+    expect(VIEW_SHORTCUTS).toEqual([
+      '/summary',
+      '/list',
+      '/board',
+      '/timeline',
+    ]);
     expect(
       viewRoute('/board', new URLSearchParams('q=login&agent=Codex')),
     ).toBe('/board?q=login&agent=Codex');

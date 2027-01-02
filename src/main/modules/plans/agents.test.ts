@@ -17,7 +17,7 @@ describe('agent names', () => {
     ['  my   agent ', 'my agent'],
     ['tab	here', 'tab here'],
     ['gpt-6.1_sol', 'gpt-6.1_sol'],
-    ['Trợ lý', 'Trợ lý'],
+    ['Assistant Café', 'Assistant Café'],
     ['none', ''],
     ['NONE', ''],
     ['', ''],

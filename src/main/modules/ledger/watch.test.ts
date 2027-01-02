@@ -33,20 +33,23 @@ it('reads again when an agent report is appended to the runs folder', async () =
   const watcher = new PlanWatcher({
     changed: () => changed++,
     intervalMs: 60_000,
-    debounceMs: 10,
+    debounceMs: 60_000,
   });
   try {
     await watcher.configure({ tasksDir: join(root, 'tasks'), runsDir: runs });
+    // Drive the signature scan directly. The native-event test above covers delivery.
     const file = join(runs, '00000000-0000-4000-8000-000000000001.jsonl');
     writeFileSync(file, '{}\n');
-    await expect.poll(() => changed, { timeout: 5000 }).toBeGreaterThan(0);
+    await watcher.reconcile();
+    expect(changed).toBe(1);
     const before = changed;
     // A lock file alone is not a change.
     writeFileSync(join(runs, 'x.lock'), '1');
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await watcher.reconcile();
     expect(changed).toBe(before);
     appendFileSync(file, '{}\n');
-    await expect.poll(() => changed, { timeout: 5000 }).toBeGreaterThan(before);
+    await watcher.reconcile();
+    expect(changed).toBe(before + 1);
   } finally {
     await watcher.stop();
   }

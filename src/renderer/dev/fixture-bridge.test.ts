@@ -4,7 +4,7 @@ import { createFixtureBridge, fixtureData } from './fixture-bridge';
 
 afterEach(() => vi.useRealTimers());
 describe('fixture and real clients share the same contract', () => {
-  it('provides Vietnamese, many workspaces, legacy, blockers, warnings and update data', () => {
+  it('provides accented text, many workspaces, legacy, blockers, warnings and update data', () => {
     const data = fixtureData();
     expect(data.snapshot.state.plans.length).toBeGreaterThan(12);
     expect(data.snapshot.state.plans.some((p) => p.source === 'legacy')).toBe(
@@ -40,12 +40,11 @@ describe('fixture and real clients share the same contract', () => {
     expect(events).toHaveBeenCalledOnce();
     expect((await client.settings.get({})).theme).toBe('light');
   });
-  it('preserves plan source status when archiving and returns revision conflicts for stale recycle requests', async () => {
+  it('returns revision conflicts for stale recycle requests', async () => {
     const client = createClient(createFixtureBridge());
     const before = await client.state.get({}),
       plan = before.state.plans[0]!,
       key = `${plan.project}/${plan.repo}/${plan.name}`;
-    await client.plans.archive({ key, archived: true });
     expect((await client.state.get({})).state.plans[0]).toEqual(plan);
     await expect(
       client.plans.recycle({ key, revision: 'b'.repeat(64), confirm: true }),

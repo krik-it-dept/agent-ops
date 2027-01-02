@@ -1,20 +1,20 @@
 import { expect, test } from '@playwright/test';
 import { launchFixture, navigate } from './helpers';
 
-const key = 'studio/Ledger/Cải thiện tìm kiếm';
+const key = 'studio/Ledger/Improve search';
 for (const theme of ['light', 'dark'] as const) {
   test(`${theme}: plan navigation, source milestones, search, refresh preservation, task filters and plan actions`, async () => {
     const fixture = await launchFixture('demo', theme);
     const { page } = fixture;
     try {
       await expect(
-        page.getByRole('heading', { name: 'Summary', exact: true }),
+        page.getByRole('heading', { name: 'Today', exact: true }),
       ).toBeVisible();
       expect(
         await page.evaluate(
           () => getComputedStyle(document.body).backgroundColor,
         ),
-      ).toBe(theme === 'dark' ? 'rgb(25, 25, 25)' : 'rgb(250, 250, 250)');
+      ).toBe(theme === 'dark' ? 'rgb(17, 17, 19)' : 'rgb(246, 246, 247)');
       expect(await page.locator('body').innerText()).not.toMatch(
         /repository|\bGit\b|GitHub|worktree|Detached HEAD|main checkout/i,
       );
@@ -26,10 +26,15 @@ for (const theme of ['light', 'dark'] as const) {
       const command = page.getByRole('combobox', {
         name: 'Search plans or commands',
       });
-      await command.fill('cai thien');
+      // Search ignores accents: "ke hoach cu" finds the plan named "Kế hoạch cũ".
+      await command.fill('ke hoach cu');
+      await expect(
+        page.getByRole('option', { name: /Kế hoạch cũ/ }),
+      ).toBeVisible();
+      await command.fill('improve sea');
       await command.press('Enter');
       await expect(
-        page.getByRole('heading', { name: 'Cải thiện tìm kiếm', exact: true }),
+        page.getByRole('heading', { name: 'Improve search', exact: true }),
       ).toBeVisible();
       const milestones = page.locator('details.milestone');
       await expect(milestones.nth(0)).not.toHaveAttribute('open');
@@ -78,14 +83,14 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(milestones.nth(1)).not.toHaveAttribute('open');
       await page.getByRole('tab', { name: 'Decisions 1' }).click();
       await expect(page.getByRole('tabpanel')).toContainText(
-        'Giữ tiếng Việt và thứ tự nguồn',
+        'Keep accented text and source order',
       );
       await expect(page.getByRole('tabpanel')).not.toContainText(
-        'Đối chiếu nội dung hiện có',
+        'Compare existing content',
       );
       await page.getByRole('tab', { name: 'Questions 1' }).click();
       await expect(page.getByRole('tabpanel')).toContainText(
-        'Chốt bộ dữ liệu mẫu?',
+        'Lock the sample data set?',
       );
       await page.getByRole('tab', { name: 'Activity' }).click();
       await expect(page.getByRole('tabpanel')).toContainText('Minh');
@@ -101,12 +106,13 @@ for (const theme of ['light', 'dark'] as const) {
       await page.getByRole('button', { name: 'Apply', exact: true }).click();
       await page
         .getByRole('searchbox', { name: 'Search tasks' })
-        .fill('Xác minh');
+        .fill('Verify result');
       await expect(page.locator('.filter-notice')).toContainText(
         'Status: To do',
       );
       await page
-        .getByRole('button', { name: 'Collapse all', exact: true })
+        .locator('.list-toolbar')
+        .getByRole('button', { name: 'Collapse all plan groups', exact: true })
         .click();
       await expect(page.locator('.task-group').first()).toContainText(
         '3 / 5 · 60%',
@@ -115,7 +121,8 @@ for (const theme of ['light', 'dark'] as const) {
         page.locator('.task-table tbody:not(.task-group) tr').first(),
       ).not.toBeVisible();
       await page
-        .getByRole('button', { name: 'Expand all', exact: true })
+        .locator('.list-toolbar')
+        .getByRole('button', { name: 'Expand all plan groups', exact: true })
         .click();
       await page.locator('thead .column-trigger').nth(1).click();
       await page
@@ -137,42 +144,29 @@ for (const theme of ['light', 'dark'] as const) {
         .getByRole('button', { name: 'Clear filters', exact: true })
         .click();
       await expect(page.locator('.filter-notice')).not.toContainText('Status:');
-      await navigate(page, '/');
+      await navigate(page, '/summary');
       const row = page.locator('article.work-card').filter({
         has: page.getByRole('link', {
-          name: 'Cải thiện tìm kiếm',
+          name: 'Improve search',
           exact: true,
         }),
       });
-      await row.getByLabel('Actions for Cải thiện tìm kiếm').click();
-      await row.getByRole('button', { name: 'Archive', exact: true }).click();
-      await navigate(page, '/archive');
-      await expect(
-        page.getByRole('heading', { name: 'Archive', exact: true }),
-      ).toBeVisible();
-      await expect(page.locator('article.work-card')).toHaveCount(1);
-      await page
-        .locator('article.work-card')
-        .getByLabel('Actions for Cải thiện tìm kiếm')
-        .click();
-      await page
-        .getByRole('button', { name: 'Unarchive', exact: true })
-        .click();
-      await expect(
-        page.getByRole('heading', { name: 'No archived plans' }),
-      ).toBeVisible();
+      await row.getByLabel('Actions for Improve search').click();
+      await expect(row.getByRole('button', { name: /archive/i })).toHaveCount(
+        0,
+      );
       await navigate(page, `/plan/${encodeURIComponent(key)}/summary`);
-      await page.getByLabel('Actions for Cải thiện tìm kiếm').click();
+      await page.getByLabel('Actions for Improve search').click();
       await page.getByRole('button', { name: 'Delete…', exact: true }).click();
       const dialog = page.getByRole('dialog', {
         name: 'Move this plan to the Recycle Bin?',
       });
-      await expect(dialog).toContainText('Cải thiện tìm kiếm.md');
+      await expect(dialog).toContainText('Improve search.md');
       await expect(
         dialog.getByRole('button', { name: 'Cancel', exact: true }),
       ).toBeFocused();
       await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
-      await page.getByLabel('Actions for Cải thiện tìm kiếm').click();
+      await page.getByLabel('Actions for Improve search').click();
       await page.getByRole('button', { name: 'Delete…', exact: true }).click();
       await dialog
         .getByRole('button', { name: 'Move to Recycle Bin', exact: true })
@@ -186,7 +180,7 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(
         page.locator('article.work-card').filter({
           has: page.getByRole('link', {
-            name: 'Cải thiện tìm kiếm',
+            name: 'Improve search',
             exact: true,
           }),
         }),
@@ -231,11 +225,11 @@ test('Settings: preferences, Workspace picker/paste, Tasks confirmation and per-
     ).toEqual({ zoom: '1.25', fits: true });
     await page.getByLabel('Text size', { exact: true }).selectOption('default');
     await page.getByRole('switch', { name: /Single-key shortcuts/ }).uncheck();
-    await page.getByRole('link', { name: '← Back', exact: true }).click();
+    await page.getByRole('link', { name: 'Back', exact: true }).click();
     await page.locator('.view').click();
     await page.keyboard.press(',');
     await expect(
-      page.getByRole('heading', { name: 'Summary', exact: true }),
+      page.getByRole('heading', { name: 'Today', exact: true }),
     ).toBeVisible();
     await page.keyboard.press('Control+,');
     await expect(
@@ -415,7 +409,7 @@ test('first-run setup: Workspace, unchecked Skills choices, suggested Tasks and 
       .getByRole('button', { name: 'Open ledger', exact: true })
       .click();
     await expect(
-      page.getByRole('heading', { name: 'Summary', exact: true }),
+      page.getByRole('heading', { name: 'Today', exact: true }),
     ).toBeVisible();
     await navigate(page, '/settings/tasks');
     await expect(page.getByLabel('Tasks folder', { exact: true })).toHaveValue(
@@ -480,26 +474,22 @@ test('read failures retain plans and timestamp, update errors are actionable and
   }
 });
 
-test('automatic archive, explicit restore, stars/tabs and refresh preserve navigation independently of plan files', async () => {
+test('done plans stay visible and stars and tabs survive a reload', async () => {
   const fixture = await launchFixture();
   const { page, app } = fixture;
   try {
     await page.getByRole('button', { name: 'Dismiss update' }).click();
-    await navigate(page, '/settings/general');
-    await page
-      .getByRole('switch', { name: /Automatically archive Done plans/ })
-      .check();
-    await navigate(page, '/archive');
-    await expect(page.locator('article.work-card')).toHaveCount(1);
-    await page.getByLabel('Actions for Hoàn tất bản mẫu').click();
-    await page.getByRole('button', { name: 'Unarchive', exact: true }).click();
+    await navigate(page, '/board');
     await expect(
-      page.getByRole('heading', { name: 'No archived plans' }),
+      page
+        .getByRole('region', { name: 'Done', exact: true })
+        .getByRole('link', { name: 'Finish the sample' }),
     ).toBeVisible();
+    await expect(page.getByRole('link', { name: /^Archive/ })).toHaveCount(0);
     await navigate(page, `/plan/${encodeURIComponent(key)}/summary`);
     await page
       .locator('.plan-header')
-      .getByRole('button', { name: 'Star Cải thiện tìm kiếm', exact: true })
+      .getByRole('button', { name: 'Star Improve search', exact: true })
       .click();
     await page
       .locator('.collections')
@@ -518,7 +508,7 @@ test('automatic archive, explicit restore, stars/tabs and refresh preserve navig
     await expect(page.locator('.document-tab')).toHaveCount(1);
     await expect(
       page.locator('.plan-header').getByRole('button', {
-        name: 'Unstar Cải thiện tìm kiếm',
+        name: 'Unstar Improve search',
         exact: true,
       }),
     ).toBeVisible();
@@ -624,7 +614,7 @@ test('update progress stays bounded, minimizes, restarts calmly and preserves th
     await page.getByRole('button', { name: 'Minimize to status bar' }).click();
     await expect(page.locator('.update-dock')).toHaveCount(0);
     await expect(
-      page.getByRole('heading', { name: 'Cải thiện tìm kiếm', exact: true }),
+      page.getByRole('heading', { name: 'Improve search', exact: true }),
     ).toBeVisible();
     await page.locator('.update-segment').click();
     await expect(
@@ -634,7 +624,7 @@ test('update progress stays bounded, minimizes, restarts calmly and preserves th
       page.getByText('Updated to v0.5.1', { exact: true }),
     ).toBeVisible({ timeout: 15_000 });
     await expect(
-      page.getByRole('heading', { name: 'Cải thiện tìm kiếm', exact: true }),
+      page.getByRole('heading', { name: 'Improve search', exact: true }),
     ).toBeVisible();
     expect(fixture.errors).toEqual([]);
   } finally {
@@ -673,7 +663,7 @@ test('history, deep links, unavailable plans, shortcut sheet and narrow reduced-
     ).toBeVisible();
     await navigate(page, `/plan/${encodeURIComponent(key)}/summary?step=L19`);
     await expect(page.locator('[aria-current="step"]')).toContainText(
-      'Xác minh',
+      'Verify result',
     );
     await navigate(page, '/plan/missing%2Fplan/summary');
     await expect(

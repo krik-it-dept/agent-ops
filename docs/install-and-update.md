@@ -67,7 +67,7 @@ kept.
 - **The install folder.** Agent Ops installs only into `%LOCALAPPDATA%\Programs\AgentOps`. A `/D=` folder or
   a recorded location elsewhere is refused, as is a link or junction in the install folder or in the data
   paths the installer writes; nothing is changed then.
-- **A running copy.** Setup closes only a process whose program file is exactly the `agent-ops.exe` it is
+- **A running copy.** Setup closes only a process whose program file is exactly the `agent-ops-app.exe` or `agent-ops.exe` it is
   about to replace (checked by file identity, so another copy in a neighbouring or nested folder is never
   touched). If it cannot check or close one, setup stops without changing anything and asks you to close
   Agent Ops yourself.
@@ -84,7 +84,7 @@ kept.
   stay at the old path for older sessions. Only the two exact old program files in that folder are closed
   first. `config.json` of `%LOCALAPPDATA%\krik-workboard` is copied once when `%LOCALAPPDATA%\AgentOps` has
   none.
-- `%LOCALAPPDATA%\AgentOps` (settings, archive state, backups) is otherwise left as it is. Nothing is deleted:
+- `%LOCALAPPDATA%\AgentOps` (settings, backups) is otherwise left as it is. Nothing is deleted:
   old folders are renamed next to where they were.
 - Every step is logged in `%LOCALAPPDATA%\AgentOps\logs\installer.log` and
   `%LOCALAPPDATA%\AgentOps\legacy-move\legacy-move.log`; a step that failed is retried on the next start.

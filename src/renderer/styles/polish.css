@@ -1,0 +1,759 @@
+/* Shared finish for every view: states, depth, rhythm and motion. Loaded
+   last so it can settle small differences between app.css and work.css.
+   Values come from tokens.css; layout and features stay as they are. */
+
+::selection {
+  background: var(--selection);
+}
+* {
+  scrollbar-color: var(--scrollbar) transparent;
+}
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar);
+  border: 3px solid transparent;
+  border-radius: var(--r-full);
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-hover);
+}
+
+/* Type: tighter headings, tabular numbers where figures line up. */
+h1,
+h2,
+.top h1 {
+  letter-spacing: -0.011em;
+}
+.top h1 {
+  font-size: var(--text-xl);
+  line-height: 28px;
+  font-weight: 600;
+}
+.summary-stat > strong,
+.ledger-progress small,
+.board-column > h2 small,
+.tree-folder > button small,
+.task-table td time {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Controls: one quick transition, a firmer hover edge, a pressed state. */
+button,
+.button,
+.icon-button,
+a,
+input,
+select,
+textarea,
+summary,
+.document-tab,
+.workspace-strip > a,
+.sidebar-plan,
+.work-card,
+.bot-card {
+  transition: var(--transition-colors);
+}
+button:not(:disabled):hover,
+.button:hover {
+  border-color: var(--border-strong);
+}
+button:not(:disabled):active,
+.button:active {
+  background: var(--ds-background-neutral-pressed);
+}
+button.primary:not(:disabled):hover,
+.button.primary:hover {
+  background: var(--ds-background-brand-bold-hovered);
+}
+button.primary:not(:disabled):active,
+.button.primary:active {
+  background: var(--ds-background-brand-bold-pressed);
+}
+button.danger:not(:disabled):hover,
+button.danger:not(:disabled):active {
+  background: color-mix(in srgb, var(--danger) 88%, var(--fg));
+}
+/* Borderless controls keep no edge on hover. */
+:is(
+    .link-button,
+    .collections button,
+    .tree-folder > button,
+    .star-toggle,
+    .document-tab button,
+    .plan-pin-button,
+    .appbar > button,
+    .plan-actions button,
+    .task-group-name > button
+  ):not(:disabled):hover {
+  border-color: transparent;
+}
+.link-button:not(:disabled):active {
+  background: transparent;
+}
+.tree-folder > button:hover,
+.collections button:hover {
+  background: var(--hover);
+}
+input:not([type='checkbox']):hover,
+select:hover,
+textarea:hover {
+  border-color: var(--border-strong);
+}
+input:not([type='checkbox']):focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  border-color: var(--ring);
+  box-shadow: var(--focus-ring);
+  outline: none;
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted-fg);
+}
+kbd {
+  background: var(--muted);
+  border-bottom-width: 2px;
+}
+
+/* Tabs: quiet until hovered; the current one has a crisp underline. */
+.workspace-strip > a:hover,
+.document-tab:hover {
+  color: var(--fg);
+  background: var(--hover);
+}
+.workspace-strip > a[aria-current],
+.document-tab.on {
+  border-bottom: 0;
+  box-shadow: inset 0 -2px 0 var(--fg);
+  font-weight: 500;
+}
+
+/* Sidebar rows. */
+.sidebar-plan:hover {
+  background: var(--hover);
+}
+.sidebar-plan.current,
+.sidebar-plan.current:hover {
+  background: var(--panel-accent);
+}
+
+/* Surfaces: one radius per size, a hairline edge and a whisper of depth. */
+.work-card,
+.summary-panel,
+.summary-stats,
+.milestone,
+.ledger-table,
+.callout {
+  box-shadow: var(--shadow-card);
+}
+.summary-panel,
+.summary-stats,
+.milestone,
+.ledger-table {
+  border-radius: var(--r-lg);
+}
+.work-card {
+  border-radius: var(--r-md);
+}
+.summary-focus .work-card {
+  box-shadow: none;
+}
+.board-column .work-card:hover,
+a.bot-card:hover,
+.bot-card:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-card-hover);
+}
+.board-column {
+  border: 1px solid var(--border);
+}
+.board-column > h2 small {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: var(--r-full);
+  background: var(--ds-background-neutral);
+  text-align: center;
+  line-height: var(--lh-2xs);
+}
+.milestone > summary:hover {
+  background: var(--hover);
+}
+
+/* Tables: calm headers, a row hover, tidy group rows. */
+.task-table thead th,
+.workload-table thead th {
+  font-weight: 500;
+}
+.task-table tbody:not(.task-group) tr:hover > * {
+  background: var(--hover);
+}
+.task-group th,
+.task-group td {
+  background: color-mix(in srgb, var(--muted) 70%, var(--card));
+}
+
+/* Pills share one shape and weight. */
+.pill {
+  border-radius: var(--r-chip);
+  font-weight: 500;
+}
+
+/* Empty and loading states sit in a soft, dashed frame. */
+.empty {
+  margin: var(--s-4) 0;
+  padding: var(--s-8) var(--s-6);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--card) 60%, transparent);
+}
+.empty h2 {
+  font-size: var(--text-base);
+  line-height: var(--lh-base);
+}
+p[role='status'] {
+  color: var(--muted-fg);
+}
+
+/* Menus and popovers. */
+.plan-actions > div,
+.tab-menu-popup {
+  border-radius: var(--r-md);
+}
+.plan-actions button:hover {
+  background: var(--hover);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0ms !important;
+    animation-duration: 0ms !important;
+  }
+}
+
+/* ---- Second pass: a calm, high-end finish (Linear / Vercel style). ---- */
+:root {
+  --bg: #f6f6f7;
+  --panel: #f0f0f2;
+  --panel-accent: #e6e6ea;
+  --card: #ffffff;
+  --border: #e6e6e9;
+  --border-strong: #d2d2d7;
+  --muted-fg: #6b6b73;
+  --brand: #5b5bd6;
+  --brand-fg: #ffffff;
+  --brand-soft: color-mix(in srgb, var(--brand) 10%, transparent);
+  --primary: var(--brand);
+  --primary-fg: var(--brand-fg);
+  --ring: var(--brand);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--brand) 28%, transparent);
+  --shadow-card:
+    0 1px 2px rgba(16, 16, 24, 0.04), 0 1px 3px rgba(16, 16, 24, 0.04);
+  --shadow-card-hover:
+    0 8px 24px rgba(16, 16, 24, 0.08), 0 2px 6px rgba(16, 16, 24, 0.05);
+  --r-md: 10px;
+  --r-lg: 12px;
+  --dur: 150ms;
+}
+:root[data-theme='dark'] {
+  --bg: #111113;
+  --panel: #161618;
+  --panel-accent: #232327;
+  --card: #1a1a1d;
+  --popover: #1f1f23;
+  --muted: #1f1f23;
+  --border: rgba(255, 255, 255, 0.07);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --fg: #ececef;
+  --muted-fg: #9d9da6;
+  --brand: #8b8cf5;
+  --brand-fg: #111113;
+  --brand-soft: color-mix(in srgb, var(--brand) 16%, transparent);
+  --primary: var(--brand);
+  --primary-fg: var(--brand-fg);
+  --ring: var(--brand);
+  --shadow-card:
+    0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 1px 3px rgba(0, 0, 0, 0.4);
+  --shadow-card-hover:
+    0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 10px 28px rgba(0, 0, 0, 0.5);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']):not([data-theme='dark']) {
+    --bg: #111113;
+    --panel: #161618;
+    --panel-accent: #232327;
+    --card: #1a1a1d;
+    --popover: #1f1f23;
+    --muted: #1f1f23;
+    --border: rgba(255, 255, 255, 0.07);
+    --border-strong: rgba(255, 255, 255, 0.14);
+    --fg: #ececef;
+    --muted-fg: #9d9da6;
+    --brand: #8b8cf5;
+    --brand-fg: #111113;
+    --brand-soft: color-mix(in srgb, var(--brand) 16%, transparent);
+    --primary: var(--brand);
+    --primary-fg: var(--brand-fg);
+    --ring: var(--brand);
+  }
+}
+body {
+  font-feature-settings: 'cv11', 'ss01';
+  font-variant-numeric: tabular-nums;
+}
+
+/* Type scale. */
+.top h1,
+.plan-header h1 {
+  font-size: 22px;
+  line-height: 30px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+h2,
+.summary-panel h2,
+.workload-head h2 {
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.summary-panel > p,
+.workload-head p {
+  font-size: 12px;
+  color: var(--muted-fg);
+}
+
+/* Chrome: app bar and sidebar recede, content leads. */
+.appbar {
+  background: var(--panel);
+}
+.app-name {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.plan-sidebar {
+  padding: 14px 10px 0;
+}
+.sidebar-plan {
+  border-radius: 8px;
+  padding: 3px 6px;
+}
+.sidebar-plan-link {
+  padding: 6px 0;
+}
+.sidebar-plan.current {
+  background: var(--card);
+  box-shadow:
+    var(--shadow-card),
+    inset 0 0 0 1px var(--border);
+}
+.collections button {
+  border-radius: 6px;
+  padding: 4px 2px;
+}
+.collections button[aria-pressed='true'] {
+  background: var(--card);
+  box-shadow: var(--shadow-card);
+  font-weight: 500;
+}
+
+/* Tabs: clean underline in the accent. */
+.workspace-strip {
+  background: var(--bg);
+  padding: 0 12px;
+  gap: 2px;
+  height: 42px;
+}
+.workspace-strip > a,
+.document-tab {
+  border-right: 0;
+  padding: 0 12px;
+  font-size: 13px;
+  border-radius: 0;
+}
+.workspace-strip > a[aria-current],
+.document-tab.on {
+  background: transparent;
+  color: var(--fg);
+  box-shadow: inset 0 -2px 0 var(--brand);
+}
+
+/* Page header and view padding. */
+.top {
+  padding: 24px 32px 18px;
+}
+.view {
+  padding: 0 32px 40px;
+}
+.banner {
+  padding: 10px 32px;
+}
+
+/* Surfaces. */
+.summary-panel {
+  padding: 24px;
+  border-radius: var(--r-lg);
+}
+.summary-grid {
+  gap: 24px;
+}
+
+/* Stats: one flat strip, big confident numbers. */
+.summary-stats {
+  margin-bottom: 24px;
+  border-radius: var(--r-lg);
+}
+.summary-stat {
+  padding: 20px 24px;
+  border-right-color: var(--border);
+  grid-template-columns: 1fr;
+}
+.summary-stat > span {
+  color: var(--muted-fg);
+  font-size: 12px;
+  font-weight: 500;
+}
+.summary-stat > strong {
+  grid-column: 1;
+  grid-row: 1;
+  font-size: 30px;
+  line-height: 36px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  margin-bottom: 4px;
+}
+.summary-stat > small,
+.summary-stat > span + span {
+  font-size: 11px;
+}
+.workload-totals {
+  gap: 28px;
+}
+.workload-totals > div {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+.workload-totals dd {
+  font-size: 22px;
+  letter-spacing: -0.02em;
+}
+
+/* Tables: plain figures, right aligned, hairlines, muted headers. The task table
+   header sticks; the workload table scrolls sideways, where sticky cannot work. */
+.workload-num,
+.workload-done {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.workload-done.some {
+  background: none;
+  color: var(--success);
+}
+.workload-table th,
+.workload-table td {
+  padding: 12px 12px;
+}
+.workload-table th:nth-child(n + 3),
+.workload-table td:nth-child(n + 3) {
+  text-align: right;
+}
+.task-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--card);
+}
+.workload-table thead th,
+.task-table thead th {
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted-fg);
+}
+.workload-table tbody tr.selected th {
+  box-shadow: inset 2px 0 0 var(--brand);
+}
+.task-table th,
+.task-table td {
+  padding-top: 14px;
+  padding-bottom: 14px;
+}
+.task-table {
+  border-radius: var(--r-lg);
+}
+
+/* Progress: thin, rounded, accent. */
+progress,
+progress::-webkit-progress-bar {
+  height: 4px;
+  border-radius: 999px;
+}
+progress::-webkit-progress-value {
+  background: var(--brand);
+  border-radius: 999px;
+}
+.workload-bar {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--selected);
+}
+.workload-bar i {
+  background: var(--brand);
+  border-radius: 999px;
+}
+.task-segment::before {
+  inset: 7.5px 0;
+  border-radius: 999px;
+}
+
+/* Pills: soft tinted backgrounds, no hard edges. */
+.pill {
+  border-color: transparent;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+}
+
+/* Buttons: primary uses the accent; secondary is quiet. */
+button,
+.button {
+  border-radius: 8px;
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.03);
+}
+input:not([type='checkbox']),
+select,
+textarea {
+  border-radius: 8px;
+  border-color: var(--border);
+  background-color: var(--card);
+}
+a {
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+}
+
+/* Board. */
+.board-column {
+  background: color-mix(in srgb, var(--panel) 70%, var(--bg));
+  border-color: transparent;
+  padding: 14px;
+}
+.board-column > .work-card,
+.work-card {
+  padding: 16px;
+}
+.board-column > h2 {
+  font-size: 13px;
+}
+
+.task-table thead .column-trigger {
+  font: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+
+/* An open column menu lives in its header cell: that cell stops sticking so
+   the menu scrolls with the page and its buttons can always be reached. */
+.task-table thead th:has(.column-popup),
+.task-table thead th:has([aria-expanded='true']) {
+  position: relative;
+  z-index: 6;
+}
+
+/* Today: the same calm type, soft pills and hairline rows as the other views. */
+.sessions-head h2 {
+  margin: 0 0 6px;
+  font-size: 22px;
+  line-height: 30px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.today-view {
+  gap: 32px;
+}
+.today-view .session-group + .session-group {
+  margin-top: 0;
+}
+.session-group h3 {
+  margin: 0 0 12px;
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.session-group h3 small {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted-fg);
+}
+.today-list {
+  margin-top: 12px;
+}
+.today-list li {
+  gap: 4px 12px;
+  padding: 10px 0;
+  border-bottom-color: var(--border);
+}
+.today-list li:last-child {
+  border-bottom: 0;
+}
+.today-why {
+  min-width: 88px;
+  border-color: var(--border-strong);
+  background: var(--panel-accent);
+  color: color-mix(in srgb, var(--fg) 75%, var(--muted-fg));
+}
+.today-item-link {
+  color: var(--brand);
+  font-weight: 500;
+  text-decoration: none;
+}
+.today-item-link:hover {
+  text-decoration: underline;
+}
+.today-work {
+  gap: 8px;
+}
+
+/* Rules & skills: flat stats, a plain table card, soft pills. */
+.catalog-view {
+  gap: 20px;
+}
+.catalog-stats {
+  margin: 0;
+}
+.catalog-table-wrap {
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--card);
+  box-shadow: var(--shadow-card);
+}
+.catalog-table th,
+.catalog-table td {
+  padding: 12px 8px;
+  border-bottom-color: var(--border);
+}
+.catalog-table :is(th, td):first-child {
+  padding-left: 16px;
+}
+.catalog-table :is(th, td):last-child {
+  padding-right: 16px;
+}
+.catalog-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+.catalog-table thead th {
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted-fg);
+}
+.catalog-table tbody tr:hover > * {
+  background: var(--hover);
+}
+.catalog-table tr.selected td {
+  background: var(--brand-soft);
+  font-weight: inherit;
+}
+.catalog-table tr.selected td:first-child {
+  box-shadow: inset 2px 0 0 var(--brand);
+}
+.catalog-table td > a {
+  color: var(--brand);
+  font-weight: 500;
+  text-decoration: none;
+}
+.catalog-table td > a:hover {
+  text-decoration: underline;
+}
+.catalog-table td:nth-child(5) {
+  min-width: 88px;
+}
+.catalog-reason {
+  min-width: 130px;
+  max-width: 220px;
+  font-size: 12px;
+}
+.catalog-detail-head .pill {
+  background: var(--panel-accent);
+  color: color-mix(in srgb, var(--fg) 75%, var(--muted-fg));
+}
+.catalog-source {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 4px;
+}
+.catalog-source > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+}
+.catalog-table td:last-child {
+  min-width: 120px;
+}
+.catalog-table .catalog-flag {
+  white-space: normal;
+}
+.catalog-flag {
+  background: var(--panel-accent);
+  color: color-mix(in srgb, var(--fg) 75%, var(--muted-fg));
+}
+.catalog-flag-warn {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--warning-text) 14%, transparent);
+  color: var(--warning-text);
+}
+.catalog-detail {
+  gap: 12px;
+  padding: 20px 24px;
+  border-radius: var(--r-lg);
+  background: var(--card);
+  box-shadow: var(--shadow-card);
+}
+.catalog-detail-head h2 {
+  margin-right: 4px;
+}
+.catalog-text {
+  border-radius: var(--r-md);
+}
+
+/* This file loads last, so the compact values of the responsive rules in
+   app.css and work.css are repeated here to keep winning at narrow widths. */
+@media (max-width: 1150px) {
+  .summary-panel {
+    padding: 14px;
+  }
+  .summary-grid {
+    gap: 14px;
+  }
+  .summary-stat {
+    padding: 12px;
+  }
+  .summary-stat > span {
+    font-size: var(--text-2xs);
+  }
+}
+@media (max-width: 650px) {
+  .top {
+    padding: 14px;
+  }
+  .view {
+    padding: 0 14px 20px;
+  }
+  .banner {
+    padding: 10px 14px;
+  }
+}

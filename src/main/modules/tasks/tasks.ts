@@ -1,6 +1,7 @@
 // TasksService: choose the Tasks folder, keep its pointers current, and move
 // plans into it. Moves run one at a time; a second one is refused as busy.
 
+import { isRegisteredTaskList } from '../plans/repo-task-lists';
 import path from 'node:path';
 import {
   overlaps,
@@ -214,7 +215,8 @@ export class TasksService {
    */
   async legacyPlanFiles(): Promise<LegacyPlanFile[]> {
     const out: LegacyPlanFile[] = [];
-    for (const p of this.store.get().projects.filter((x) => x.enabled)) {
+    const config = this.store.get();
+    for (const p of config.projects.filter((x) => x.enabled)) {
       let repos;
       try {
         repos = await projectRepos(p);
@@ -229,12 +231,15 @@ export class TasksService {
           continue;
         }
         for (const name of names) {
+          const file = path.join(r.path, '.tasks', name);
+          if (await isRegisteredTaskList(file, config.readOnlyTaskSources))
+            continue;
           const plan = name.slice(0, -'.md'.length);
           out.push({
             key: `${p.id}/${r.name}/${plan}`,
             workspace: r.name,
             name,
-            file: path.join(r.path, '.tasks', name),
+            file,
             project: p,
           });
         }
@@ -349,9 +354,11 @@ export class TasksService {
           'The previous and the current Tasks folder overlap; move the plans by hand.',
         );
       }
-      let files: string[] = [];
+      const files: string[] = [];
       try {
-        files = await tasksPlanFiles(previous);
+        const sources = this.store.get().readOnlyTaskSources;
+        for (const file of await tasksPlanFiles(previous))
+          if (!(await isRegisteredTaskList(file, sources))) files.push(file);
       } catch (err) {
         if ((err as { code?: string }).code !== 'ENOENT') {
           throw new OwnerError(

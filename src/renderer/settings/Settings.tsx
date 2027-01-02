@@ -1,25 +1,160 @@
+import { TaskListSources } from './TaskListSources';
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import type {
-  SettingsPatch,
-  SettingsProject,
-  PlanMove,
+import {
+  DEFAULT_READINESS,
+  type ReadinessThresholds,
+  type SettingsPatch,
+  type SettingsProject,
+  type PlanMove,
 } from '../../shared/contracts';
 import { BridgeFailure } from '../client';
 import { fold } from '../model';
 import { useLedger } from '../store';
 import { Skills } from './Skills';
+import { Backup } from './Backup';
 import { useAction, usePicker } from './hooks';
 import { UpdatePanel } from '../components/Updates';
-import { Empty } from '../components/ui';
+import { Chevron, Empty } from '../components/ui';
 
 export const settingSections = [
   ['general', 'General'],
   ['projects', 'Workspace'],
   ['integrations', 'Skills'],
   ['tasks', 'Tasks'],
+  ['backup', 'Backup'],
   ['about', 'About'],
 ] as const;
+/** The Agent data folder: where the mistake and proof logs are kept. */
+function AgentDataFolder({
+  value,
+  locked,
+  save,
+}: {
+  value: string;
+  locked: boolean;
+  save: (folder: string) => void;
+}) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  return (
+    <section className="settings-card">
+      <h3>Mistakes and proofs</h3>
+      <div className="setting-row">
+        <span>
+          <strong>Agent data folder</strong>
+          <small>
+            The agent-skills folder. Mistakes and proofs are kept in its
+            logs\mistakes and logs\proofs folders; the folder must already
+            exist. Leave it empty to keep them in the Agent Ops data folder.
+          </small>
+          <input
+            aria-label="Agent data folder"
+            value={draft}
+            maxLength={1024}
+            placeholder="C:\Work\agent-skills"
+            disabled={locked}
+            onChange={(e) => setDraft(e.target.value)}
+          />
+        </span>
+        <button
+          type="button"
+          disabled={locked || draft.trim() === value}
+          onClick={() => save(draft.trim())}
+        >
+          Save
+        </button>
+      </div>
+    </section>
+  );
+}
+
+const READINESS_FIELDS: {
+  key: keyof ReadinessThresholds;
+  label: string;
+  unit: string;
+}[] = [
+  { key: 'minDonePerWeek', label: 'Done tasks in each week', unit: 'at least' },
+  { key: 'rightFirstTime', label: 'Right first time', unit: '% at least' },
+  { key: 'proofRate', label: 'Done tasks with proof', unit: '% at least' },
+  {
+    key: 'maxHighSeverity',
+    label: 'High-severity mistakes in 2 weeks',
+    unit: 'at most',
+  },
+];
+
+/** The scorecard's "Ready for more" thresholds over the last 2 finished weeks. */
+function ReadinessSettings({
+  value,
+  locked,
+  save,
+}: {
+  value: ReadinessThresholds;
+  locked: boolean;
+  save: (readiness: ReadinessThresholds) => void;
+}) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  const valid = READINESS_FIELDS.every(
+    ({ key }) =>
+      Number.isInteger(draft[key]) && draft[key] >= 0 && draft[key] <= 100,
+  );
+  const changed = READINESS_FIELDS.some(({ key }) => draft[key] !== value[key]);
+  const isDefault = READINESS_FIELDS.every(
+    ({ key }) => value[key] === DEFAULT_READINESS[key],
+  );
+  return (
+    <section className="settings-card readiness-settings">
+      <h3>Scorecard readiness</h3>
+      <p className="muted">
+        A bot shows “Ready for more” when all of these hold over the last 2
+        finished weeks; otherwise it shows “Stabilize first” with the reason.
+      </p>
+      {READINESS_FIELDS.map(({ key, label, unit }) => (
+        <label className="setting-row" key={key}>
+          <span>
+            <strong>{label}</strong>
+            <small>
+              {unit}; default {DEFAULT_READINESS[key]}
+            </small>
+          </span>
+          <input
+            type="number"
+            min={0}
+            max={100}
+            step={1}
+            aria-label={label}
+            value={Number.isNaN(draft[key]) ? '' : draft[key]}
+            disabled={locked}
+            onChange={(e) =>
+              setDraft({ ...draft, [key]: e.target.valueAsNumber })
+            }
+          />
+        </label>
+      ))}
+      <div className="readiness-actions">
+        <button
+          type="button"
+          className="primary"
+          disabled={locked || !valid || !changed}
+          onClick={() => save(draft)}
+        >
+          Save thresholds
+        </button>
+        <button
+          type="button"
+          disabled={locked || isDefault}
+          onClick={() => save({ ...DEFAULT_READINESS })}
+        >
+          Use defaults
+        </button>
+        {!valid && <small role="alert">Use whole numbers from 0 to 100.</small>}
+      </div>
+    </section>
+  );
+}
+
 export function Preferences({ setup = false }: { setup?: boolean }) {
   const { settings, client, setSettings } = useLedger();
   const action = useAction();
@@ -129,25 +264,6 @@ export function Preferences({ setup = false }: { setup?: boolean }) {
       {!setup && (
         <>
           <section className="settings-card">
-            <h3>Plans</h3>
-            <label className="setting-row">
-              <span>
-                <strong>Automatically archive Done plans</strong>
-                <small>
-                  Keep completed plans in Archive. Plans return when their
-                  status is reopened. Files stay in place.
-                </small>
-              </span>
-              <input
-                type="checkbox"
-                role="switch"
-                checked={settings.autoArchiveDone}
-                disabled={locked}
-                onChange={(e) => change({ autoArchiveDone: e.target.checked })}
-              />
-            </label>
-          </section>
-          <section className="settings-card">
             <h3>Sessions</h3>
             <label className="setting-row">
               <span>
@@ -170,6 +286,16 @@ export function Preferences({ setup = false }: { setup?: boolean }) {
               />
             </label>
           </section>
+          <AgentDataFolder
+            value={settings.agentDataDir}
+            locked={locked}
+            save={(agentDataDir) => change({ agentDataDir })}
+          />
+          <ReadinessSettings
+            value={settings.readiness}
+            locked={locked}
+            save={(readiness) => change({ readiness })}
+          />
           <section className="settings-card">
             <h3>Maintenance</h3>
             <div className="setting-row">
@@ -809,10 +935,12 @@ export function SettingsPage({ returnTo = '/' }: { returnTo?: string }) {
         (
           {
             general:
-              'appearance theme dark light notifications startup shortcuts automatic archive sessions hooks claude data folder setup',
+              'appearance theme dark light notifications startup shortcuts sessions hooks claude data folder setup',
             projects: 'workspace folders add hidden',
             integrations: 'AI tools skills reminder install path',
-            tasks: 'folder move shared plans',
+            tasks: 'folder move shared plans repository task list read-only',
+            backup:
+              'back up now daily copy bot memory commit push private agent-skills',
             about: 'version updates logs diagnostics',
           } as const
         )[id],
@@ -826,7 +954,12 @@ export function SettingsPage({ returnTo = '/' }: { returnTo?: string }) {
     ) : id === 'integrations' ? (
       <Skills />
     ) : id === 'tasks' ? (
-      <Tasks />
+      <>
+        <Tasks />
+        <TaskListSources />
+      </>
+    ) : id === 'backup' ? (
+      <Backup />
     ) : id === 'about' ? (
       <About />
     ) : (
@@ -836,7 +969,10 @@ export function SettingsPage({ returnTo = '/' }: { returnTo?: string }) {
     <section className="settings-shell">
       <aside className="settings-sidebar">
         <div className="row">
-          <Link to={returnTo}>← Back</Link>
+          <Link className="back-link" to={returnTo}>
+            <Chevron dir="left" />
+            Back
+          </Link>
           <h1>Settings</h1>
         </div>
         <label className="sr-only" htmlFor="settings-search">

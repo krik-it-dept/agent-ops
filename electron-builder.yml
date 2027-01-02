@@ -18,6 +18,11 @@ files:
   - package.json
   - '!**/*.map'
 asar: true
+# The start file under the known name (scripts/release/launcher.mjs). It starts
+# agent-ops-app.exe, or runs a command in it as plain Node.
+extraFiles:
+  - from: dist/launcher/agent-ops.exe
+    to: agent-ops.exe
 electronLanguages:
   - en-US
 extraResources:
@@ -39,7 +44,7 @@ extraResources:
     to: installer-helper.ps1
 
 win:
-  executableName: agent-ops
+  executableName: agent-ops-app
   icon: build/icon.ico
   target:
     - target: nsis

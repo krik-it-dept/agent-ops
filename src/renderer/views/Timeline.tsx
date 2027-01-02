@@ -11,7 +11,7 @@ import {
 import { participation } from '../agents';
 import { useLedger } from '../store';
 import { AgentChain } from '../components/Agents';
-import { PlanLink, Status, planRoute } from '../components/ui';
+import { Chevron, PlanLink, Status, planRoute } from '../components/ui';
 
 /** Calendar marks are recorded events and file edits, never inferred durations. */
 export function Timeline({ plans }: { plans: DisplayPlan[] }) {
@@ -86,7 +86,7 @@ export function Timeline({ plans }: { plans: DisplayPlan[] }) {
             disabled={offset <= -1200}
             onClick={() => setOffset(offset - 1)}
           >
-            ←
+            <Chevron dir="left" />
           </button>
           <button onClick={() => setOffset(0)}>Today</button>
           <button
@@ -94,7 +94,7 @@ export function Timeline({ plans }: { plans: DisplayPlan[] }) {
             disabled={offset >= 1200}
             onClick={() => setOffset(offset + 1)}
           >
-            →
+            <Chevron dir="right" />
           </button>
         </div>
       </div>

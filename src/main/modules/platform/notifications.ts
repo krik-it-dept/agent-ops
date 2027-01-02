@@ -18,10 +18,10 @@ export interface NotificationPort {
   ): void;
 }
 const labels: Readonly<Record<string, string>> = {
-  waiting: 'Cần bạn xử lý',
-  blocked: 'Bị chặn',
-  question: 'Câu hỏi mới',
-  'run-blocked': 'Agent bị chặn',
+  waiting: 'Needs you',
+  blocked: 'Blocked',
+  question: 'New question',
+  'run-blocked': 'Agent blocked',
 };
 export function notificationText(text: string): string {
   return Array.from(text)

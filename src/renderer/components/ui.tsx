@@ -9,17 +9,42 @@ import {
 import { Link } from 'react-router-dom';
 import type { Plan } from '../../shared/contracts';
 import type { PlanState } from '../../shared/contracts';
-import {
-  archived,
-  planKey,
-  stage,
-  statusTone,
-  type DisplayPlan,
-} from '../model';
+import { planKey, stage, statusTone, type DisplayPlan } from '../model';
 import { useLedger, useLedgerStatus } from '../store';
 
 export const planRoute = (key: string, tab = 'summary') =>
   `/plan/${encodeURIComponent(key)}/${tab}`;
+/** The one chevron used for expand/collapse, menus, sorting and navigation.
+ *  Decorative: the control that holds it carries the label/aria-expanded.
+ *  `open` points it down (expanded) from right (collapsed) with a rotation. */
+export function Chevron({
+  dir = 'down',
+  open,
+  className,
+}: {
+  dir?: 'down' | 'up' | 'left' | 'right';
+  open?: boolean | undefined;
+  className?: string | undefined;
+}) {
+  const turn = open === undefined ? dir : open ? 'down' : 'right';
+  return (
+    <svg
+      className={`chevron chevron-${turn}${className ? ` ${className}` : ''}`}
+      viewBox="0 0 16 16"
+      width="1em"
+      height="1em"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="M4 6l4 4 4-4" />
+    </svg>
+  );
+}
 export function Status({ value }: { value: string }) {
   return (
     <span className={`pill status-${statusTone(value)}`}>{stage(value)}</span>
@@ -200,7 +225,7 @@ export function usePlanStatus() {
   const readOnly = !!settings?.readOnly;
   return useCallback(
     async (plan: Plan, status: PlanState): Promise<boolean> => {
-      if (readOnly) return false;
+      if (readOnly || plan.source === 'repo-task-list') return false;
       const key = planKey(plan);
       const origin =
         document.activeElement instanceof HTMLElement
@@ -308,31 +333,14 @@ export function PlanActions({
   afterDelete?: () => void;
   children?: ReactNode;
 }) {
-  const { client, settings, setSettings, reload, report, announce } =
-    useLedger();
+  const { client, settings, reload, announce } = useLedger();
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const isArchived = settings ? archived(plan, settings) : false;
-  const locked = busy || !!settings?.readOnly;
+  const sourceReadOnly = plan.source === 'repo-task-list';
+  const locked = busy || !!settings?.readOnly || sourceReadOnly;
   const markDone = useMarkDone();
-  async function archive() {
-    if (locked) return;
-    setBusy(true);
-    try {
-      setSettings(
-        await client.plans.archive({
-          key: planKey(plan),
-          archived: !isArchived,
-        }),
-      );
-      announce(isArchived ? 'Plan restored' : 'Plan archived');
-    } catch (failure) {
-      report(failure);
-    } finally {
-      setBusy(false);
-    }
-  }
+  if (sourceReadOnly && !children) return null;
   async function recycle() {
     if (locked) return;
     setBusy(true);
@@ -363,7 +371,7 @@ export function PlanActions({
         <summary aria-label={`Actions for ${plan.name}`}>⋯</summary>
         <div>
           {children}
-          {!isDone(plan) && (
+          {!sourceReadOnly && !isDone(plan) && (
             <button
               disabled={locked}
               onClick={(event) => {
@@ -377,26 +385,20 @@ export function PlanActions({
               Mark as Done
             </button>
           )}
-          <button
-            disabled={locked}
-            onClick={() => {
-              void archive();
-            }}
-          >
-            {isArchived ? 'Unarchive' : 'Archive'}
-          </button>
-          <button
-            disabled={locked}
-            onClick={(event) => {
-              const menu = event.currentTarget.closest('details');
-              menu?.removeAttribute('open');
-              menu?.querySelector('summary')?.focus();
-              setError('');
-              setConfirm(true);
-            }}
-          >
-            Delete…
-          </button>
+          {!sourceReadOnly && (
+            <button
+              disabled={locked}
+              onClick={(event) => {
+                const menu = event.currentTarget.closest('details');
+                menu?.removeAttribute('open');
+                menu?.querySelector('summary')?.focus();
+                setError('');
+                setConfirm(true);
+              }}
+            >
+              Delete…
+            </button>
+          )}
         </div>
       </details>
       {confirm && (
@@ -448,6 +450,15 @@ export function PlanLink({
   );
 }
 export function SourceLabel({ plan }: { plan: Plan }) {
+  if (plan.source === 'repo-task-list')
+    return (
+      <small
+        className="source-label"
+        title="Repository task list: Agent Ops only reads this file"
+      >
+        <span className="pill">Read-only</span>
+      </small>
+    );
   return plan.source === 'legacy' ? (
     <small className="source-label">In workspace</small>
   ) : null;

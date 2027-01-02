@@ -1,0 +1,186 @@
+/* MCP servers, the second section of Rules & skills, and the section tabs.
+   All MCP styles live in this one file; it loads after polish.css. */
+
+.catalog-sections {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+.catalog-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+}
+.catalog-tabs a {
+  margin-bottom: -1px;
+  padding: 8px 12px;
+  border-bottom: 2px solid transparent;
+  color: var(--muted-fg);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  text-decoration: none;
+}
+.catalog-tabs a:hover {
+  color: var(--fg);
+}
+.catalog-tabs a[aria-current='page'] {
+  border-bottom-color: var(--brand);
+  color: var(--fg);
+}
+
+.mcp-view {
+  display: grid;
+  gap: 20px;
+  align-content: start;
+}
+.mcp-stats {
+  margin: 0;
+}
+.mcp-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.mcp-filters input[type='search'] {
+  min-width: 240px;
+}
+.mcp-heading {
+  margin: 0 0 -8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.mcp-check-note {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+.mcp-token-warning p,
+.mcp-notes ul {
+  margin: 4px 0 0;
+}
+.mcp-notes ul {
+  padding-left: 18px;
+}
+.mcp-path {
+  word-break: break-all;
+}
+
+.mcp-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--card);
+  box-shadow: var(--shadow-card);
+}
+.mcp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+.mcp-table th,
+.mcp-table td {
+  padding: 12px 8px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border);
+}
+.mcp-table :is(th, td):first-child {
+  padding-left: 16px;
+}
+.mcp-table :is(th, td):last-child {
+  padding-right: 16px;
+}
+.mcp-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+.mcp-table thead th {
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted-fg);
+}
+.mcp-table tbody tr:hover > * {
+  background: var(--hover);
+}
+.mcp-table tbody th {
+  font-weight: 500;
+  white-space: nowrap;
+}
+.mcp-table small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 400;
+}
+.mcp-target {
+  font-size: 12px;
+}
+
+.mcp-bot-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--brand);
+  font-weight: 500;
+  text-decoration: none;
+}
+.mcp-bot-link:hover {
+  text-decoration: underline;
+}
+.mcp-bot-error {
+  margin: 0 0 4px;
+}
+.mcp-check-cell {
+  min-width: 200px;
+}
+.mcp-check-cell > * + * {
+  margin-top: 6px;
+}
+.mcp-check {
+  display: block;
+}
+
+.mcp-pills,
+.mcp-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mcp-server,
+.mcp-flag-muted {
+  background: var(--panel-accent);
+  color: color-mix(in srgb, var(--fg) 75%, var(--muted-fg));
+}
+.mcp-server small {
+  display: inline;
+  margin-left: 4px;
+}
+.mcp-pills .pill {
+  max-width: 100%;
+  white-space: nowrap;
+}
+.mcp-check-cell .mcp-pills .pill {
+  display: inline-block;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.mcp-flag {
+  white-space: nowrap;
+}
+.mcp-unapproved,
+.mcp-missing,
+.mcp-flag-warn {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--warning-text) 14%, transparent);
+  color: var(--warning-text);
+}
+.mcp-problem,
+.mcp-flag-danger {
+  border-color: transparent;
+  background: var(--danger-bg);
+  color: var(--danger);
+}

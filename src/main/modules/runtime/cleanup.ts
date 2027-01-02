@@ -1,5 +1,6 @@
 import { join, resolve } from 'node:path';
 import { ServiceFault } from '../../ipc/errors';
+import { APP_FILE } from '../../program';
 import type { SkillAction } from '../skills';
 
 export interface InstallScope {
@@ -17,7 +18,7 @@ export function installedRuntime(scope: InstallScope): boolean {
     same(scope.dataDir, join(scope.localAppData, 'AgentOps')) &&
     same(
       scope.executable,
-      join(scope.localAppData, 'Programs', 'AgentOps', 'agent-ops.exe'),
+      join(scope.localAppData, 'Programs', 'AgentOps', APP_FILE),
     )
   );
 }

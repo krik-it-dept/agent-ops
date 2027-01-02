@@ -10,7 +10,7 @@ test('sandbox, typed bridge, strict CSP, safe external targets and single instan
   const { app, page, temp } = fixture;
   try {
     await expect(
-      page.getByRole('heading', { name: 'Summary', exact: true }),
+      page.getByRole('heading', { name: 'Today', exact: true }),
     ).toBeVisible();
     expect(new URL(page.url()).protocol).toBe('app:');
     expect(new URL(page.url()).host).toBe('agent-ops');
@@ -43,19 +43,82 @@ test('sandbox, typed bridge, strict CSP, safe external targets and single instan
       process: 'undefined',
       keys: [
         'app',
+        'backup',
+        'bots',
+        'catalog',
         'diagnostics',
+        'mcp',
+        'mistakes',
         'plans',
+        'scorecard',
         'sessions',
         'settings',
         'shell',
         'skills',
         'state',
+        'suggestions',
         'tasks',
         'updates',
         'workspaces',
       ],
       settings: ['get', 'onChanged', 'set'],
     });
+    // Smoke never reads the real Orca: bots come from the temporary profile only.
+    expect(
+      await page.evaluate(() => window.agentOps.bots.list({})),
+    ).toMatchObject({
+      ok: true,
+      value: {
+        bots: [],
+        orphans: [],
+        orca: { reachable: false, checkedAt: '' },
+      },
+    });
+    // The log commands and the Mistakes view use the temporary data folder only.
+    expect(
+      await page.evaluate(() => window.agentOps.mistakes.list({})),
+    ).toMatchObject({
+      ok: true,
+      value: { folder: temp, agentDataFolder: false, mistakes: [], proofs: [] },
+    });
+    // Nor the real rules and skills: the catalog reads the temporary profile only.
+    expect(
+      await page.evaluate(() => window.agentOps.catalog.list({})),
+    ).toMatchObject({
+      ok: true,
+      value: {
+        items: [],
+        agentSkills: { dir: '', found: false, git: false },
+      },
+    });
+    // The scorecard reads the temporary data folder only and has nothing to show.
+    expect(
+      await page.evaluate(() => window.agentOps.scorecard.get({})),
+    ).toMatchObject({
+      ok: true,
+      value: {
+        rows: [],
+        fixes: [],
+        folder: join(temp, 'scorecards'),
+        draftsFolder: join(temp, 'drafts'),
+      },
+    });
+    expect(
+      await page.evaluate(() => window.agentOps.mcp.list({})),
+    ).toMatchObject({
+      ok: true,
+      value: { servers: [], bots: [], approved: [], checking: '' },
+    });
+    // Smoke never backs up: without git the run is refused and nothing is copied.
+    expect(
+      await page.evaluate(() => window.agentOps.backup.get({})),
+    ).toMatchObject({
+      ok: true,
+      value: { available: false, daily: false, running: false, lastRun: null },
+    });
+    expect(
+      await page.evaluate(() => window.agentOps.backup.run({})),
+    ).toMatchObject({ ok: false, error: { code: 'UNAVAILABLE' } });
     const csp = await page
       .locator('meta[http-equiv="Content-Security-Policy"]')
       .getAttribute('content');

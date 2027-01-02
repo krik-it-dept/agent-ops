@@ -306,7 +306,7 @@ describe('refresh seeding rules', () => {
     clock = new Date(now.getTime() + STALE_AFTER_MS + 60_000);
     const announced = await log.checkStale(['alpha001']);
     expect(announced).toHaveLength(1);
-    expect(announced[0]?.text).toContain('Đứng im');
+    expect(announced[0]?.text).toContain('Idle for');
     expect(await log.checkStale(['alpha001'])).toEqual([]);
   });
 

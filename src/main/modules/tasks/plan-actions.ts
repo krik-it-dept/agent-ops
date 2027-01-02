@@ -3,6 +3,10 @@
 // trash (Electron shell.trashItem). The file is resolved from the settings and
 // the plan key, never from a path the window sends.
 
+import {
+  isRegisteredTaskList,
+  REPO_TASK_LIST_PROJECT,
+} from '../plans/repo-task-lists';
 import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
@@ -45,28 +49,6 @@ export function planKey(p: Pick<PlanRef, 'project' | 'repo' | 'name'>): string {
 export function stage(status: string): string {
   const i = status.indexOf(' - ');
   return i > 0 ? status.slice(0, i) : status;
-}
-
-/**
- * isArchived: an explicit owner choice wins; otherwise a plan is archived when
- * automatic archiving is on and its stage is Done.
- */
-export function isArchived(
-  p: PlanRef,
-  config: Pick<AppConfig, 'planArchive' | 'autoArchiveDone'>,
-): boolean {
-  const key = planKey(p);
-  if (Object.hasOwn(config.planArchive, key))
-    return config.planArchive[key] === true;
-  return config.autoArchiveDone && stage(p.status) === 'Done';
-}
-
-/** archivedKeys returns the keys of the archived plans among plans. */
-export function archivedKeys(
-  plans: PlanRef[],
-  config: Pick<AppConfig, 'planArchive' | 'autoArchiveDone'>,
-): string[] {
-  return plans.filter((p) => isArchived(p, config)).map(planKey);
 }
 
 const CHANGED =
@@ -125,6 +107,12 @@ export async function planActionPath(
   config: AppConfig,
   verb = 'moved to the Recycle Bin',
 ): Promise<string> {
+  if (
+    p.source === 'repo-task-list' ||
+    p.project === REPO_TASK_LIST_PROJECT ||
+    (p.file && (await isRegisteredTaskList(p.file, config.readOnlyTaskSources)))
+  )
+    throw new OwnerError('READ_ONLY', 'Repository task lists are read-only.');
   if (badName(p.name))
     throw new OwnerError('INVALID_REQUEST', 'Invalid plan file name.');
   if (p.project === TASKS_PROJECT_ID)
@@ -226,21 +214,6 @@ export interface PlanActionsOptions {
 
 export class PlanActions {
   constructor(private readonly opts: PlanActionsOptions) {}
-
-  /** archive records the owner's choice in the settings only; the plan file is never touched. */
-  async archive(key: string, archived: unknown): Promise<Result<AppConfig>> {
-    const p = this.opts.lookup(key);
-    if (!p)
-      return fail(
-        'NOT_FOUND',
-        'This plan is no longer available. Refresh the list.',
-      );
-    if (typeof archived !== 'boolean')
-      return fail('INVALID_REQUEST', 'Choose Archive or Unarchive.');
-    return this.opts.store.mutate((c) => {
-      c.planArchive[planKey(p)] = archived;
-    });
-  }
 
   /**
    * recycle moves a plan file to the Recycle Bin after the owner confirmed it:

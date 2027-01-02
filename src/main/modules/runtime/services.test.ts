@@ -83,7 +83,7 @@ describe('composition adapters with real libraries and isolated files', () => {
     await runtime.handlers['skills:install']!({ id: target });
     expect(
       await readFile(join(input, 'task-plan', 'SKILL.md'), 'utf8'),
-    ).toContain('agent-ops-skill: 6');
+    ).toContain('agent-ops-skill: 7');
     // Regression: a preferences save after Skills installed must keep its recorded hashes.
     await runtime.handlers['settings:set']!({ theme: 'light' });
     const saved = JSON.parse(
@@ -92,7 +92,7 @@ describe('composition adapters with real libraries and isolated files', () => {
     expect(saved.theme).toBe('light');
     expect(saved.integrations[0]).toMatchObject({
       id: target,
-      version: 6,
+      version: 7,
       sha256: expect.any(String),
     });
   });
@@ -126,16 +126,6 @@ describe('composition adapters with real libraries and isolated files', () => {
     expect(
       state.activity.filter((e) => (e as { kind: string }).kind === 'moved'),
     ).toHaveLength(1);
-    await runtime.handlers['plans:archive']!({
-      key: 'tasks/workspace/move',
-      archived: true,
-    });
-    expect(runtime.ledger.getState().planArchive).toMatchObject({
-      'tasks/workspace/move': true,
-    });
-    expect(await readFile(join(tasks, 'workspace', 'move.md'), 'utf8')).toBe(
-      source,
-    );
   });
   it('changes a Plan state through the guarded handler without changing checklist tasks', async () => {
     const { root, runtime } = await fixture();

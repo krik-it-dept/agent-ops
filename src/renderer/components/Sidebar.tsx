@@ -1,9 +1,9 @@
 import { useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { archived, planKey, stage, type DisplayPlan } from '../model';
+import { planKey, stage, type DisplayPlan } from '../model';
 import { moveSidebarPlan, type Navigation } from '../preferences';
 import { useLedger } from '../store';
-import { SourceLabel, planRoute } from './ui';
+import { Chevron, SourceLabel, planRoute } from './ui';
 import { PlanStatePicker } from './PlanControls';
 import { PlanAttention, TaskProgressTotal, taskSummary } from './TaskProgress';
 import { SidebarResize } from './SidebarResize';
@@ -49,7 +49,7 @@ export function Sidebar({
   openCommands(): void;
   openHelp(): void;
 }) {
-  const { snapshot, settings, announce } = useLedger();
+  const { announce } = useLedger();
   const dragging = useRef<string | null>(null);
   const [draggedKey, setDraggedKey] = useState<string | null>(null);
   const [drop, setDrop] = useState<{ key: string; after: boolean } | null>(
@@ -104,6 +104,11 @@ export function Sidebar({
     rows.push(p);
     group.workspaces.set(p.repo, rows);
   }
+  const folderIds = [...groups].flatMap(([id, group]) => [
+    ...(group.flat ? [] : ['project:' + id]),
+    ...[...group.workspaces.keys()].map((workspace) => id + '/' + workspace),
+  ]);
+  const allCollapsed = folderIds.every((id) => navigation.folders[id] === true);
   function folder(id: string, label: string, body: ReactNode, count: number) {
     const closed = navigation.folders[id] === true;
     return (
@@ -120,7 +125,7 @@ export function Sidebar({
             }))
           }
         >
-          <span aria-hidden="true">{closed ? '›' : '⌄'}</span>
+          <Chevron open={!closed} />
           <strong>{label}</strong>
           <small>{count}</small>
         </button>
@@ -169,6 +174,30 @@ export function Sidebar({
           </button>
         ))}
       </div>
+      {folderIds.length > 0 && (
+        <button
+          type="button"
+          className="sidebar-collapse-all link-button"
+          aria-label={
+            allCollapsed
+              ? 'Expand all workspace folders'
+              : 'Collapse all workspace folders'
+          }
+          onClick={() =>
+            setNavigation((nav) => ({
+              ...nav,
+              folders: {
+                ...nav.folders,
+                ...Object.fromEntries(
+                  folderIds.map((id) => [id, !allCollapsed]),
+                ),
+              },
+            }))
+          }
+        >
+          {allCollapsed ? 'Expand all' : 'Collapse all'}
+        </button>
+      )}
       <nav
         className="tree-nav"
         aria-label="Workspace plans"
@@ -220,7 +249,9 @@ export function Sidebar({
           const workspaces = [...group.workspaces].map(([workspace, rows]) =>
             folder(
               id + '/' + workspace,
-              workspace,
+              rows[0]?.source === 'repo-task-list'
+                ? rows[0].workspace
+                : workspace,
               rows.map((p, index) => {
                 const summary = taskSummary(p.steps);
                 const key = planKey(p);
@@ -424,15 +455,6 @@ export function Sidebar({
             ?
           </button>
         </span>
-        <Link className="sidebar-archive" to="/archive">
-          Archive{' '}
-          <small>
-            {settings
-              ? snapshot?.state.plans.filter((p) => archived(p, settings))
-                  .length
-              : 0}
-          </small>
-        </Link>
       </footer>
     </aside>
   );

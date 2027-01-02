@@ -1,3 +1,8 @@
+import {
+  DataTable,
+  RecordFields,
+  useViewLayout,
+} from '../components/ViewLayout';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { SessionSummary, SessionsResponse } from '../../shared/contracts';
 import { AgentBadge } from '../components/Agents';
@@ -19,11 +24,67 @@ const SHOWN_PER_WORKSPACE = 8;
 function SessionCard({
   session,
   now,
+  table = false,
 }: {
+  table?: boolean;
   session: SessionSummary;
   now: string;
 }) {
   const open = session.todos.filter((t) => t.state !== 'completed').length;
+  const details = (
+    <>
+      {session.todos.length > 0 && (
+        <details className="session-todos" open={open > 0}>
+          <summary>
+            Todo list · {open} open of {session.todos.length}
+          </summary>
+          <ul>
+            {session.todos.map((t, i) => (
+              <li key={i} className={`todo-${t.state}`}>
+                <span aria-hidden="true">{TODO_MARK[t.state]}</span> {t.text}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {session.notes.map((n) => (
+        <details className="session-note" key={n.at}>
+          <summary>
+            Handoff {n.auto ? '(saved automatically)' : `by ${n.agent}`} ·{' '}
+            {whenLabel(n.at, now)}
+          </summary>
+          <pre>{n.text}</pre>
+        </details>
+      ))}
+    </>
+  );
+  if (table)
+    return (
+      <RecordFields
+        layout="table"
+        labels={[
+          'Agent',
+          'State',
+          'Last seen',
+          'Folder',
+          'Compactions',
+          'Waiting on',
+          'Latest request',
+          'Todos and handoffs',
+        ]}
+        rowData={{ 'data-session': session.id }}
+        fields={[
+          <AgentBadge name={session.agent} />,
+          STATE_LABEL[session.state],
+          whenLabel(session.lastAt, now),
+          session.cwd,
+          session.compactions || '',
+          session.waiting,
+          session.lastPrompt,
+          details,
+        ]}
+      />
+    );
   return (
     <article
       className={`work-card session-card session-${session.state}`}
@@ -53,34 +114,13 @@ function SessionCard({
           {session.lastPrompt}
         </p>
       )}
-      {session.todos.length > 0 && (
-        <details className="session-todos" open={open > 0}>
-          <summary>
-            Todo list · {open} open of {session.todos.length}
-          </summary>
-          <ul>
-            {session.todos.map((t, i) => (
-              <li key={i} className={`todo-${t.state}`}>
-                <span aria-hidden="true">{TODO_MARK[t.state]}</span> {t.text}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-      {session.notes.map((n) => (
-        <details className="session-note" key={n.at}>
-          <summary>
-            Handoff {n.auto ? '(saved automatically)' : `by ${n.agent}`} ·{' '}
-            {whenLabel(n.at, now)}
-          </summary>
-          <pre>{n.text}</pre>
-        </details>
-      ))}
+      {details}
     </article>
   );
 }
 
 export function Sessions({ query }: { query: string }) {
+  const { layout, switcher } = useViewLayout('sessions');
   const { client } = useLedger();
   const [data, setData] = useState<SessionsResponse | null>(null);
   const [error, setError] = useState('');
@@ -151,6 +191,7 @@ export function Sessions({ query }: { query: string }) {
           )}
         </p>
       </div>
+      {switcher}
       {error && (
         <p className="session-error" role="alert">
           {error}
@@ -182,11 +223,31 @@ export function Sessions({ query }: { query: string }) {
             <h3>
               {workspace} <small className="muted">{sessions.length}</small>
             </h3>
-            <div className="plan-card-grid">
-              {shown.map((s) => (
-                <SessionCard key={s.id} session={s} now={now} />
-              ))}
-            </div>
+            {layout === 'table' ? (
+              <DataTable
+                items={shown}
+                label={`${workspace} sessions`}
+                columns={[
+                  { label: 'Agent', sort: (s) => s.agent },
+                  { label: 'State', sort: (s) => s.state },
+                  { label: 'Last seen', sort: (s) => s.lastAt },
+                  { label: 'Folder', sort: (s) => s.cwd },
+                  { label: 'Compactions', sort: (s) => s.compactions },
+                  { label: 'Waiting on' },
+                  { label: 'Latest request' },
+                  { label: 'Todos and handoffs' },
+                ]}
+                row={(s) => (
+                  <SessionCard key={s.id} session={s} now={now} table />
+                )}
+              />
+            ) : (
+              <div className="plan-card-grid">
+                {shown.map((s) => (
+                  <SessionCard key={s.id} session={s} now={now} />
+                ))}
+              </div>
+            )}
             {shown.length < sessions.length && (
               <button
                 type="button"

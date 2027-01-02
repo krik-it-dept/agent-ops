@@ -28,7 +28,7 @@ function reported(overrides: Partial<AgentRun> = {}): AgentRun {
     startedAt: '2026-11-10T08:00:00.000Z',
     updatedAt: '2026-11-10T09:00:00.000Z',
     step: { line: step.line, text: step.text, milestone: step.milestone },
-    result: 'Đã xác minh kết quả',
+    result: 'Verified the result',
     ...overrides,
   };
 }
@@ -65,6 +65,46 @@ describe('reported agent participation', () => {
       runs: [reported({ event: 'done', active: false })],
     };
     expect(needsAttention(resolved, fixtureData().snapshot)).toBe(false);
+  });
+  it('checks only the newest section of a repository task list for blockers', () => {
+    const p = samplePlan();
+    const [newest, older] = [
+      {
+        ...p.milestones[0]!,
+        steps: p.steps.filter((s) => s.status === 'done'),
+      },
+      {
+        ...p.milestones[0]!,
+        id: 'M9',
+        steps: [{ ...p.steps[0]!, status: 'blocked' as const }],
+      },
+    ];
+    const list = {
+      ...p,
+      source: 'repo-task-list' as const,
+      status: 'Done',
+      questions: [],
+      runs: [],
+      milestones: [newest, older],
+      steps: [...newest.steps, ...older.steps],
+    };
+    expect(needsAttention(list, fixtureData().snapshot)).toBe(false);
+    const rows = taskRows([
+      {
+        ...list,
+        diagnostics: [],
+        steps: [
+          { ...p.steps[0]!, milestone: newest.id },
+          { ...p.steps[1]!, milestone: 'M9' },
+        ],
+      },
+    ]);
+    expect(rows.map((r) => [r.step.milestone, r.index])).toEqual([
+      [newest.id, 0],
+    ]);
+    expect(
+      needsAttention({ ...list, source: 'tasks' }, fixtureData().snapshot),
+    ).toBe(true);
   });
   it('includes reported activity and prefers a matching collector event over a duplicate', () => {
     const data = fixtureData();
@@ -161,11 +201,11 @@ describe('reported agent participation', () => {
         reported({
           active: false,
           event: 'blocked',
-          result: 'Cần dữ liệu mẫu',
+          result: 'Needs sample data',
         }),
       ],
     };
-    expect(execution(p, p.steps[2]!).latest?.result).toBe('Cần dữ liệu mẫu');
+    expect(execution(p, p.steps[2]!).latest?.result).toBe('Needs sample data');
   });
   it('does not attach a stale report to a reused source line or another milestone', () => {
     const p = { ...samplePlan(), runs: [reported()] };
@@ -208,7 +248,7 @@ describe('reported agent participation', () => {
       work: '',
       plans: null,
       sort: null,
-      query: 'chu so huu cung cap',
+      query: 'owner to provide sample',
     });
     expect(rows.length).toBeGreaterThan(0);
     expect(

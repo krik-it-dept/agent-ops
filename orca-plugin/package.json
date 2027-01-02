@@ -1,0 +1,16 @@
+{
+  "name": "agent-ops-orca-plugin",
+  "private": true,
+  "description": "Development tools for the Agent Ops Orca plugin. Orca loads the plugin without a build step; nothing here ships.",
+  "scripts": {
+    "types": "orca plugin types .",
+    "typecheck": "tsc -p .",
+    "validate": "orca plugin validate .",
+    "test": "orca plugin test .",
+    "check": "orca plugin check ."
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0"
+  }
+}

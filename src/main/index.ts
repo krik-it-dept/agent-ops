@@ -1,6 +1,8 @@
+import { defaultTaskLists } from './modules/plans/repo-task-lists';
 import {
   app,
   BrowserWindow,
+  clipboard,
   ipcMain,
   nativeTheme,
   session,
@@ -8,18 +10,26 @@ import {
   protocol,
   dialog,
 } from 'electron';
-import { mkdirSync, mkdtempSync, readSync, rmSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { execFile } from 'node:child_process';
 import { join, resolve } from 'node:path';
-import { resolveDataDir } from './data-dir';
+import {
+  answer,
+  commandOf,
+  couldNotStart,
+  runCommand,
+  type Command,
+} from './command-mode';
 import { claimCommandProfile } from './command-profile';
+import { resolveDataDir } from './data-dir';
+import { startFile } from './program';
 import { systemExecutable } from './modules/platform/windows';
 import { registerApplicationIpc } from './ipc/registry';
 import { activationEvent, publishEvent } from './ipc/events';
 import { createRuntime } from './modules/runtime/services';
 import createCollectorWorker from './modules/ledger/collector.worker?nodeWorker';
-import { applyWindowTheme, createWindow } from './window';
+import { applyWindowTheme, createWindow, hiddenForTests } from './window';
 import { guardWebContents } from './modules/runtime/security';
 import { APP_DOCUMENT, assetHandler } from './modules/runtime/assets';
 import {
@@ -53,50 +63,25 @@ import {
   isolatedTestPorts,
   sampleModeAllowed,
 } from './modules/runtime/test-ports';
-import { checkHealth } from './modules/runtime/health';
+import { sweepCommandProfiles } from './modules/runtime/temp-sweep';
 import { prepareDataFolder } from './modules/runtime/startup';
-import { REPORT_FLAG, runReport } from './modules/runs';
-import {
-  HANDOFF_FLAG,
-  HOOK_FLAG,
-  runHandoff,
-  runHook,
-} from './modules/sessions';
+import { orcaExecutable, processRunner } from './modules/orca';
+import { catalogGit } from './modules/catalog';
+import { backupGit, ghLogin, ghRunner } from './modules/backup';
+import { streamRunner } from './modules/mcp';
+
+/** The command this program file was started with, or null to open the window. */
+const command = commandOf(process.argv.slice(process.defaultApp ? 2 : 1));
 
 /**
- * Reads the hook event from stdin, up to 1 MB. Electron's stdin stream gets no
- * data from a pipe on Windows, so the descriptor is read directly; a console
- * (no pipe) gives nothing.
+ * Runs a command given to this program file itself, as in a development run.
+ * The installed start file runs commands in cli.ts, without Chromium. Here it
+ * takes no single-instance lock, opens no window and registers nothing, so it
+ * works while the app runs. Chromium profile files go to a reusable slot folder
+ * in the temporary folder (see command-profile.ts); Chromium still writes to it
+ * while exiting, so it is never removed.
  */
-function readStdin(limit = 1 << 20): string {
-  if (process.stdin.isTTY) return '';
-  const chunks: Buffer[] = [];
-  const buffer = Buffer.alloc(64 * 1024);
-  let size = 0;
-  for (;;) {
-    let read: number;
-    try {
-      read = readSync(0, buffer, 0, buffer.length, null);
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === 'EAGAIN') continue;
-      break;
-    }
-    if (read <= 0) break;
-    size += read;
-    if (size > limit) return '';
-    chunks.push(Buffer.from(buffer.subarray(0, read)));
-  }
-  return Buffer.concat(chunks).toString('utf8');
-}
-
-/**
- * Command mode for agents and AI client hooks: record one report, handoff or
- * hook event and exit. It takes no single-instance lock, opens no window and
- * registers nothing, so it works while the app runs. Chromium profile files go
- * to a reusable slot folder in the temporary folder (see command-profile.ts);
- * Chromium still writes to it while exiting, so it is never removed.
- */
-async function commandMode(flag: string): Promise<void> {
+async function commandMode(command: Command): Promise<void> {
   // No separate GPU process: it can outlive this one and keep writing to the
   // reused profile folder. No shader disk cache either.
   app.disableHardwareAcceleration();
@@ -108,47 +93,23 @@ async function commandMode(flag: string): Promise<void> {
   app.setPath('userData', profile);
   app.setPath('sessionData', join(profile, 'chromium'));
   app.setAppLogsPath(join(profile, 'logs'));
-  const args = process.argv.slice(process.argv.indexOf(flag) + 1);
-  const label =
-    flag === REPORT_FLAG
-      ? 'report'
-      : flag === HANDOFF_FLAG
-        ? 'handoff'
-        : 'hook';
-  let outcome;
-  try {
-    const dataDir = resolveDataDir({
-      env: process.env,
-      development: !app.isPackaged,
-      repoDir: resolve(__dirname, '../..'),
-    });
-    outcome =
-      flag === REPORT_FLAG
-        ? await runReport(args, { dataDir })
-        : flag === HANDOFF_FLAG
-          ? await runHandoff(args, { dataDir, cwd: process.cwd() })
-          : await runHook(readStdin(), { dataDir });
-  } catch {
-    outcome = {
-      code: flag === HOOK_FLAG ? 0 : 1,
-      stdout: '',
-      stderr: `Agent Ops ${label}: the Agent Ops data folder could not be found.
-`,
-    };
-  }
-  const write = (stream: NodeJS.WriteStream, text: string) =>
-    new Promise<void>((done) =>
-      text ? stream.write(text, () => done()) : done(),
-    );
-  await write(process.stdout, outcome.stdout);
-  await write(process.stderr, outcome.stderr);
+  const outcome = await runCommand(command, {
+    packaged: app.isPackaged,
+    repoDir: resolve(__dirname, '../..'),
+    outDir: resolve(__dirname, '..'),
+    resourcesDir: app.isPackaged
+      ? process.resourcesPath
+      : resolve(__dirname, '../../resources'),
+    env: process.env,
+    cwd: process.cwd(),
+  });
+  await answer(outcome);
   app.exit(outcome.code);
 }
 
 // Resolve once, before Chromium starts or single-instance locking touches a profile.
 async function entry(): Promise<void> {
-  for (const flag of [REPORT_FLAG, HANDOFF_FLAG, HOOK_FLAG])
-    if (process.argv.includes(flag)) return commandMode(flag);
+  if (command) return commandMode(command);
   const dataDir = resolveDataDir({
     env: process.env,
     development: !app.isPackaged,
@@ -170,41 +131,6 @@ async function entry(): Promise<void> {
   );
   app.enableSandbox();
   async function launch(): Promise<void> {
-    if (process.argv.includes('--health-check')) {
-      // Chromium can create default profile folders even without a window. Keep them away
-      // from the data being checked; the health operation itself only reads that data.
-      const healthProfile = mkdtempSync(
-        join(tmpdir(), 'agent-ops-health-profile-'),
-      );
-      app.setPath('appData', healthProfile);
-      app.setPath('userData', healthProfile);
-      app.setPath('sessionData', join(healthProfile, 'chromium'));
-      app.setAppLogsPath(join(healthProfile, 'logs'));
-      const receipt = await checkHealth({
-        dataDir,
-        rendererDir: join(__dirname, '../renderer'),
-        mainDir: __dirname,
-        preloadFile: join(__dirname, '../preload/index.cjs'),
-        resourcesDir: app.isPackaged
-          ? process.resourcesPath
-          : resolve(__dirname, '../../resources'),
-        version: app.getVersion(),
-      });
-      try {
-        rmSync(healthProfile, {
-          recursive: true,
-          force: true,
-          maxRetries: 2,
-          retryDelay: 10,
-        });
-      } catch {
-        /* Windows may release a temporary framework handle only at process exit. */
-      }
-      process.stdout.write(JSON.stringify(receipt) + '\n', () =>
-        app.exit(receipt.ok ? 0 : 1),
-      );
-      return;
-    }
     const scope = {
       packaged: app.isPackaged,
       dataDir,
@@ -233,7 +159,7 @@ async function entry(): Promise<void> {
           localAppData: process.env.LOCALAPPDATA!,
           userProfile: homedir(),
           dataDir,
-          executablePath: process.execPath,
+          executablePath: startFile(process.execPath),
           stubsDir: join(process.resourcesPath, 'legacy-stubs'),
           registry: regExeRegistry(),
           processes: powershellProcesses(),
@@ -260,7 +186,7 @@ async function entry(): Promise<void> {
         : resolve(__dirname, '../../resources'),
       policy: {
         platform: process.platform,
-        executable: process.execPath,
+        executable: startFile(process.execPath),
         development: !installedRuntime(scope),
         installedRoot: process.env.LOCALAPPDATA
           ? join(process.env.LOCALAPPDATA, 'Programs', 'AgentOps')
@@ -274,6 +200,7 @@ async function entry(): Promise<void> {
         dataDir,
         core: () => runtime?.core,
         ledger: () => runtime?.ledger,
+        catalogFolders: () => runtime?.catalog.folders() ?? [],
         fixedDrive:
           testPorts?.fixedDrive ??
           fixedDriveProbe(
@@ -335,6 +262,12 @@ async function entry(): Promise<void> {
         void shutdown().finally(() => app.quit());
       });
 
+      // Hidden test windows must keep painting although nothing is on screen.
+      if (hiddenForTests(app.isPackaged))
+        app.commandLine.appendSwitch(
+          'disable-features',
+          'CalculateNativeWinOcclusion',
+        );
       void app
         .whenReady()
         .then(async () => {
@@ -440,9 +373,77 @@ async function entry(): Promise<void> {
               afterInstallFailed: () => runtime!.afterInstallFailed(),
               log: (level, message) => platform.logger.write(level, message),
             });
+          // Bots are read from the real Orca only by the installed app, or in development
+          // when AGENT_OPS_ORCA_HOME names the home folder on purpose. Tests and smoke never do.
+          const orcaHome = installedRuntime(scope)
+            ? homedir()
+            : !app.isPackaged
+              ? process.env.AGENT_OPS_ORCA_HOME
+              : undefined;
           const currentRuntime = createRuntime({
             dataDir,
+            ...(installedRuntime(scope) ||
+            (!app.isPackaged &&
+              !process.env.AGENT_OPS_DATA_DIR &&
+              process.env.AGENT_OPS_TEST_HIDDEN_WINDOW !== '1')
+              ? { defaultTaskLists: defaultTaskLists() }
+              : {}),
             profileDir,
+            ...(orcaHome && process.env.LOCALAPPDATA
+              ? {
+                  orca: {
+                    homeDir: orcaHome,
+                    runner: processRunner(
+                      orcaExecutable(process.env.LOCALAPPDATA),
+                    ),
+                  },
+                  // Used only when the owner presses the MCP check button.
+                  mcp: {
+                    runner: streamRunner(
+                      orcaExecutable(process.env.LOCALAPPDATA),
+                    ),
+                  },
+                }
+              : {}),
+            mistakesChanged: (event) => {
+              publishEvent(
+                currentWindow.webContents,
+                'mistakes:changed',
+                event,
+              );
+            },
+            // The Rules & skills catalog reads the same home folder as bots, and only then.
+            ...(orcaHome
+              ? {
+                  catalog: {
+                    homeDir: orcaHome,
+                    roamingAppData: join(orcaHome, 'AppData', 'Roaming'),
+                    git: catalogGit,
+                  },
+                }
+              : {}),
+            // Backup reads the same bot folders, and runs once a day only in the installed app.
+            ...(orcaHome
+              ? {
+                  backup: {
+                    git: backupGit,
+                    gh: ghRunner,
+                    ghLogin,
+                    daily: installedRuntime(scope),
+                  },
+                }
+              : {}),
+            backupChanged: (event) => {
+              publishEvent(currentWindow.webContents, 'backup:changed', event);
+            },
+            // "Copy message for bot" only; the app never sends a message itself.
+            clipboard,
+            mcpChanged: (event) => {
+              publishEvent(currentWindow.webContents, 'mcp:changed', event);
+            },
+            botsChanged: (event) => {
+              publishEvent(currentWindow.webContents, 'bots:changed', event);
+            },
             version: app.getVersion(),
             worker: createCollectorWorker,
             updater,
@@ -454,7 +455,9 @@ async function entry(): Promise<void> {
               ? { environment: environmentAdapter(platform) }
               : {}),
             // A development build runs as electron.exe plus the app folder, which is not one command.
-            ...(app.isPackaged ? { reportCommand: process.execPath } : {}),
+            ...(app.isPackaged
+              ? { reportCommand: startFile(process.execPath) }
+              : {}),
             // Only the verified installed app keeps hooks in the owner's Claude Code settings.
             ...(app.isPackaged && installedRuntime(scope)
               ? {
@@ -495,6 +498,8 @@ async function entry(): Promise<void> {
                 senderScope: String(currentWindow.webContents.id),
                 activate: (target) => desktop?.open(target),
                 openExternal: (url) => shell.openExternal(url),
+                catalogFolder: async (id) =>
+                  (await runtime?.catalog.folder(id)) ?? null,
               }),
               'app:renderer-ready': () => {
                 rendererReady = true;
@@ -518,6 +523,14 @@ async function entry(): Promise<void> {
             },
           });
           runtime = currentRuntime;
+          const followVisibility = () =>
+            currentRuntime.orca.setVisible(
+              !currentWindow.isDestroyed() &&
+                currentWindow.isVisible() &&
+                !currentWindow.isMinimized(),
+            );
+          for (const name of ['show', 'hide', 'minimize', 'restore'] as const)
+            currentWindow.on(name as 'show', followVisibility);
           shutdown = async () => {
             await currentRuntime.stop();
             platform.dispose();
@@ -562,6 +575,18 @@ async function entry(): Promise<void> {
           await currentWindow.loadURL(rendererURL);
           await currentRuntime.start();
           ledgerReady = true;
+          // Profile folders that commands of earlier versions left in Temp, now and once a day.
+          if (installedRuntime(scope)) {
+            const sweep = () =>
+              void sweepCommandProfiles(tmpdir()).then((removed) => {
+                if (removed)
+                  platform.logger.info('Removed old command folders in Temp', {
+                    removed,
+                  });
+              });
+            sweep();
+            setInterval(sweep, 24 * 60 * 60 * 1000).unref();
+          }
           // A second launch or a link may show the window as soon as the ledger
           // is ready. Its route still waits in pendingActivations until the
           // renderer subscribes, so it never depends on the renderer having
@@ -584,45 +609,16 @@ async function entry(): Promise<void> {
   await launch();
 }
 void entry().catch((error: unknown) => {
-  if (process.argv.includes(REPORT_FLAG)) {
-    process.stderr.write(
-      'Agent Ops report: The report command could not start safely.\n',
-      () => app.exit(1),
-    );
-    return;
-  }
-  // Command mode never opens a window or a dialog: a hook always exits 0.
-  if (process.argv.includes(HOOK_FLAG)) {
-    process.stderr.write(
-      'Agent Ops hook: The hook command could not start safely.\n',
-      () => app.exit(0),
-    );
-    return;
-  }
-  if (process.argv.includes(HANDOFF_FLAG)) {
-    process.stderr.write(
-      'Agent Ops handoff: The handoff command could not start safely.\n',
-      () => app.exit(1),
-    );
-    return;
-  }
-  if (process.argv.includes('--health-check')) {
-    process.stdout.write(
-      JSON.stringify({
-        kind: 'agent-ops-health',
-        ok: false,
-        version: app.getVersion(),
-        message: 'The app data folder could not be opened safely.',
-      }) + '\n',
-      () => app.exit(1),
-    );
+  // Command mode never opens a window or a dialog, and a hook always exits 0.
+  if (command) {
+    const outcome = couldNotStart(command);
+    void answer(outcome).then(() => app.exit(outcome.code));
     return;
   }
   console.error(error);
-  if (!process.argv.includes('--health-check'))
-    dialog.showErrorBox(
-      'Agent Ops',
-      error instanceof Error ? error.message : 'Agent Ops could not start.',
-    );
+  dialog.showErrorBox(
+    'Agent Ops',
+    error instanceof Error ? error.message : 'Agent Ops could not start.',
+  );
   app.exit(1);
 });

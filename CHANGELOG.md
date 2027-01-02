@@ -3,6 +3,212 @@
 Each release section becomes the GitHub release notes and the in-app update notes.
 The release workflow takes the section whose heading starts with the pushed tag.
 
+## Unreleased - Commands without the browser part, and fixes
+
+- **Commands start without the browser part.** `agent-ops.exe` is now a small
+  start file beside the program, `agent-ops-app.exe`. It runs `--report`,
+  `--mistake`, `--hook` and the other commands as plain Node, so they need no
+  temporary profile folder and answer as soon as they are done, and a link may
+  stand anywhere among the options. Everything that calls `agent-ops.exe` keeps
+  working. The program file itself still runs commands with the reused profile
+  folders of v1.4.1. Folders that earlier versions left in Temp are removed.
+- **One secret check.** The mistake and proof logs refuse exactly what the
+  backup would skip, name the refused field and say how to reword it. File
+  names, web addresses and long folder paths are no longer taken for keys.
+- **Logs.** Damaged lines are reported instead of dropped. Two different
+  mistakes of one bot and cause are no longer merged, and a mistake can be
+  withdrawn only from the bot's own folder. `--mistake --show` prints the newest
+  30 and says how many are left out (`--limit`).
+- **Scorecard and Orca.** A week is not frozen while a log or journal that
+  counts for it could not be read. Closed items that drop out of Orca's full
+  100-item list are kept for 35 days.
+- **MCP servers.** Secrets in `--flag=value`, `-e NAME=value` and header
+  arguments are found, and `.mcp.json` on a network share is never opened.
+- **Today and the window.** Today says "May be incomplete" when a source could
+  not be read. The search box keeps every typed letter with many plans.
+- **Orca plugin.** Keeps the last data while Orca does not answer, goes on past
+  a bot it cannot read, shows old open items and finds the installed app.
+
+## Unreleased - Backup branch, and bots that cannot be read
+
+- **The backup has its own branch.** Backups go to `agent-ops-backup` (or the
+  branch set in **Settings > Backup**), which holds only backup commits. Your
+  own unpushed commits no longer block it and are never pushed by it. It never
+  changes your branch, staged files or working files, and never force pushes.
+  A branch that holds anything else is refused, and so is a repository that was
+  renamed or moved. Bot memory copies are no longer written into
+  `agent-skills/bots`.
+- **It asks before it removes.** A run stops and lists the files when it would
+  take logs, scorecards, rules or drafts, lines of a log, more than 10 other
+  files, or anything another PC saved, bot memory included, off the newest
+  backup. Moved files with the same content do not count. **Remove from the
+  backup** confirms exactly that list, for a log the exact lines shown. A
+  backup branch that was deleted on GitHub is started again only after
+  **Start a new backup branch**.
+- **Links and bytes.** Files behind a folder link or junction are skipped, and
+  every file is saved byte for byte whatever the git attributes say.
+- **Commit agent-skills.** Settings > Backup shows the commands to commit what
+  waits in agent-skills. They name only safe files and list the ones left out,
+  such as a possible secret, with the reason. Today reminds you after 7 days.
+  The app never commits them.
+- **No backup repository, no backup.** The backup no longer falls back to
+  `origin`. Until a repository is set, the app says that nothing is backed up.
+- **A backup counts only when it reached GitHub.** Otherwise it is tried again
+  about every 30 minutes, and every page shows the reason and the time of the
+  last good backup.
+- **One bot cannot stop the refresh.** A bot Orca cannot read keeps its last
+  data and is marked "Out of date" in Bots and Scorecard. A bot on another
+  Orca server is marked "On another server" and left out of the counts.
+
+## Unreleased - Skill suggestions
+
+- **Suggestions tab.** Work that came up 3 or more times in the last 30 days
+  with no skill for it yet: "Make a skill for: weekly sales report (seen 4
+  times: #101, #108, #115, #120)". Done items from all bots are grouped by
+  similar titles (the same words, Vietnamese accents folded, shared word
+  pairs), and plans by similar steps. A skill in Rules & skills with matching
+  words hides the suggestion. Matching is rough; dismiss the poor ones.
+- **Variants.** One routine written with different endings ("Send weekly sales
+  report north", "... south") is one suggestion with its variants listed
+  under it, not a suggestion per ending. Dismissing it hides the variants too.
+- **Make a skill.** Writes a skill draft to
+  `<data folder>/drafts/skills/<name>/SKILL.md` from the items' titles,
+  done-means and proofs, then offers **Copy message for bot**. Agent Ops never
+  sends it; a bot finishes the draft and commits it to agent-skills. The name
+  is checked (a-z, 0-9 and dashes), links are refused, nothing is written
+  outside the data folder and an existing draft is never replaced.
+- **Dismiss.** Hides a topic for 90 days; **Show again** brings it back.
+- **For the Monday review.** `agent-ops.exe --suggestions [--format text|json]`
+  lists the same suggestions without opening a window and writes nothing.
+
+## Unreleased - Daily backup
+
+- **Settings > Backup.** Shows the last run: files copied, files skipped and
+  why, the commit and whether the push worked. **Back up now** starts a run;
+  the installed app also runs one once a day while it is open.
+- **What a run does.** Saves the Agent data folder and each bot's `SOUL.md`,
+  `MEMORY.md` and `memory/**` Markdown (as `bots/<bot>/memory-copy/`), and
+  pushes only when GitHub says the repository is private. A run with nothing
+  new makes no commit.
+- **Never copied or committed.** `.env` files, key files, files named
+  credentials, secrets or tokens, any `settings.json`, `.claude.json`,
+  `auth.json`, `.mcp.json`, `.npmrc`, webhook calls, Lark inbox, tools and
+  transcripts. In bot memory, any name with credential, secret, token,
+  password or keys in it is also skipped; skills and rules about those topics
+  are still backed up. Every file is checked with the backup's secret
+  pattern (including `mật khẩu:` and `mk:`) and the
+  mistake log's check; matches are skipped and listed. Links are never
+  followed.
+- **Safe git.** Fixed git calls with the catalog's safe settings and no shell.
+  The repository's own hooks do not run. Nothing is backed up during a rebase,
+  merge, cherry-pick, revert or bisect. A commit or push is never killed
+  halfway when the app closes or installs an update.
+
+## Unreleased - Weekly scorecard, readiness and approve a fix
+
+- **Scorecard tab.** One row per bot, this week next to last week (calendar
+  weeks from Monday, local time): tasks done, canceled and opened, median cycle
+  time, times it needed you and hours waiting on you, worker failures, right
+  first time, closed with proof and redone. "Mistakes logged" sits next to
+  every rate, so missing logs show. Pick any of the last 12 weeks or a frozen
+  one.
+- **Top 3 causes with examples** per bot, from the mistake log; environment
+  mistakes are not blamed.
+- **Readiness badge.** "Ready for more" when, over the last 2 finished weeks,
+  a bot closed at least 5 tasks each week, 80% right first time, 90% with proof
+  and no high-severity mistake; otherwise "Stabilize first" with the reason.
+  Change the thresholds in **Settings > General > Scorecard readiness**.
+- **Approve a fix.** Writes a draft rule to `drafts\` in the Agent data folder
+  and a `fix-approved` record in the mistake log, and nothing else. **Copy
+  message for bot** puts the hand-over on the clipboard; Agent Ops never sends
+  it. The fix shows as applied once the rule or skill appears in Rules & skills
+  with a change after the approval.
+- **Frozen weekly snapshots** in `logs\scorecards\YYYY-Www.json`. A finished
+  week stays live and "not final" for 7 days, so late mistakes and proofs
+  count; then it is frozen once Orca's item history is read in full, written
+  atomically and never rewritten. A week is flagged when a bot hit Orca's
+  100-item list limit.
+- **`agent-ops.exe --scorecard [--week last|2026-W50] [--bot X] [--format
+text|json]`** for the Monday review automation. The app schedules nothing.
+
+## Unreleased - Rules & skills catalog
+
+- **Rules & skills tab.** One table of every rule and skill agents can load:
+  name, kind, source, version, last change, who can use it and flags. Each one
+  opens read-only with **Open folder**.
+- **Counted once.** Orca profiles link to `~/.claude`, so files are matched by
+  real path and profile links are not duplicates.
+- **Flags.** Duplicate (same or differs), outdated (for example task-plan v5
+  while the app ships v6), changed outside git, not in the agent-skills repo,
+  and in the repo but not linked. The last change and its reason come from git
+  log and the agent-skills CHANGELOG.
+- **Read-only and allowlisted.** Only `SKILL.md` and rule Markdown files are
+  opened; a file that is itself a link, or whose real path leaves the known
+  rule and skill folders, is never read. Git runs with fixed read commands and
+  settings, and only for the agent-skills repository.
+- **Reason column and file cap.** The table shows the reason of the last
+  change. At most 2000 files are read, agent-skills first, with a warning when
+  some are left out.
+
+## v1.6.0 - Today overview (unreleased)
+
+- **Today is the first and default tab.** It answers three questions:
+  - **Needs you today:** every open needs-you item with its question, plans
+    waiting for you, AI sessions waiting for you and new high-severity mistakes
+    (last 7 days, not yet triaged).
+  - **Stuck:** items in progress with no event for over 24 hours, items waiting
+    for over 3 days, workers that failed, stopped or went missing, and plans
+    that are Blocked or stale.
+  - **Current work:** per bot, the items in progress, the workers still
+    running and workers in any other state (queued, pending, unknown), shown
+    with their state name.
+- Done and canceled items never show on Today.
+- **Summary is one click away** in the next tab (`/summary`); Ctrl+1 still
+  opens it. Old `/overview` links open Summary.
+- No new IPC: Today combines the plans, bots, sessions and mistakes the app
+  already reads.
+
+## v1.5.0 - Bots view, mistake log and proof log (unreleased)
+
+- **MCP servers in Rules & skills.** Every MCP server set up in
+  `~/.claude.json`, Orca profiles, project `.mcp.json` files, Claude Code
+  plugins and Codex, read straight from the config files: where it is set, its
+  transport, the command name or URL host, who can use it, and flags for not
+  approved, missing (only for bots the approved list names), needs sign-in and
+  a token written into a file inside a git repo. Opening the section starts no
+  server. **Check with Orca** asks Orca to start one bot's servers (about 40 s)
+  and runs only when you press it. Env values, headers, arguments and URL
+  credentials are dropped while reading and never shown, logged or cached.
+- **Bots tab.** One card per live Orca bot: its agent, whether it is paused,
+  open items by status, live sessions and the newest journal line. Bot folders
+  Orca no longer lists are kept apart under a collapsed **Not in Orca** group.
+- **Bot page.** Role, Memory, Journal, Skills and Items for each bot. Each open
+  item shows its status, done-means, question or what it waits on and since
+  when, and its workers.
+- **Works while Orca is closed.** The last Orca answers are cached, and a
+  "Showing data from ..." banner replaces the error.
+- **Read-only and allowlisted.** Agent Ops calls Orca only with fixed read
+  commands and opens only bot.json, SOUL.md, MEMORY.md, memory notes and bot
+  skills; .env files, credentials, webhook calls, inboxes, tools and prompts are
+  never opened.
+- **Mistakes tab.** Mistakes agents logged, grouped by cause with this week,
+  last week and 30-day counts. Recurring mistakes get a badge: the same cause 3
+  times in 30 days, the same bot and cause twice in 14 days, or a rule that
+  already exists and did not prevent it. You can log a mistake by hand, triage
+  it (change its cause or severity, add a note) or withdraw it.
+- **Mistake log command.** Agents run `agent-ops.exe --mistake` with a severity,
+  one of 11 fixed causes, what went wrong, why and the rule that would have
+  prevented it. `--show`, `--causes` and `--withdraw` read and correct the log.
+  Run inside a bot folder, the bot comes from its bot.json.
+- **Proof log.** `agent-ops.exe --proof --item <n> --kind <kind> --ref <path or
+  URL>` records what stands behind "done"; only the path or URL is kept. Proofs
+  show on the Mistakes tab.
+- **Append-only and guarded.** Logs are monthly JSON Lines files in the new
+  **Agent data folder** setting (`logs\mistakes`, `logs\proofs`), or in the data
+  folder when it is not set. Corrections are new records, never edits. Text
+  that looks like a password, key or token is refused, every field is capped,
+  and the same bot, item and cause within 10 minutes is logged once.
+
 ## v1.4.1 - Hook calls leave no temporary folders
 
 - **No more temporary folders from hook calls.** Every `--hook`, `--report` and

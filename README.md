@@ -7,7 +7,8 @@ next steps, milestones and progress. Refresh reads files; it does not call an AI
 - **Skills** give your AI tools a shared plan format.
 - **Tasks** is the folder where those tools keep plans, grouped by workspace.
 
-Use Overview, List, Needs attention and Archive to find work. Search with Ctrl+K, refresh with
+Use Today, Summary, List, Board, Timeline, and Needs attention to find work.
+Switch between Cards and Table in supported views. Each view remembers its layout. Search with Ctrl+K, refresh with
 F5 and open Settings with Ctrl+,. Plan pages show recorded stages, questions, decisions and recent
 changes. Light/dark appearance, private stars, recent plans and open tabs survive launches.
 
@@ -16,7 +17,7 @@ choose a Plan state through its icon or drag a card between Board columns. Mark 
 available in the card menu (`⋯`) and on the plan page. It keeps a backup, refuses if the file changed
 since you looked at it, and offers Undo for 2 minutes. Checklist task statuses stay unchanged.
 Pin Board cards without changing state; reorder or pin open Plan tabs from their menu or by dragging.
-Drag Plan cards in the sidebar to reorder them within their workspace, and drag the sidebar edge to resize it. Summary puts task links and agent workload first, with bounded Current work and Recent activity panels and Show more controls; Plan pages keep Goal and Next compact at the top while Waiting for owner / Blocked notes and open questions live in Questions. Archive/Unarchive changes app settings.
+Drag Plan cards in the sidebar to reorder them within their workspace, and drag the sidebar edge to resize it. Summary puts task links and agent workload first, with bounded Current work and Recent activity panels and Show more controls; Plan pages keep Goal and Next compact at the top while Waiting for owner / Blocked notes and open questions live in Questions.
 Delete asks for confirmation and moves the file to the Windows Recycle Bin. Closing the window
 hides it in the notification area; choose Quit there to exit.
 
@@ -36,6 +37,17 @@ Setup walks through Welcome, Workspace, Skills and Tasks. Skills are optional an
 when chosen. Settings > Tasks can move older workspace plans into the chosen folder, with backups,
 no overwrites and a report for every file. The app keeps `AGENT_OPS_TASKS` and `tasks-dir.txt`
 current so AI tools find that folder without a fixed path in the skill.
+
+Settings > Tasks also manages read-only repository task lists: a label and the
+full path of a repository's `Task list.md`. The list starts empty; add each
+repository you want to follow. Each `## ` heading becomes a milestone;
+its bullets become steps (✅ done, ⚠️ partly done, ❌ blocked, ⏸️ waiting, an
+unmarked top-level bullet not started). The newest section, the first in the
+file, sets the list's state, and only its steps appear in List; the plan page
+shows the whole file. The files stay in their repositories and are only read
+(4 MiB cap, no links on the path); Agent Ops offers no state change, Mark as
+Done or Delete for them. Settings names why a list is not shown: Not found,
+Too large, a link on the path, or Cannot be read.
 
 ## Agents and their work
 
@@ -59,6 +71,58 @@ settings (the user's `~/.claude/settings.json` and each Orca profile's), with a 
 `%LOCALAPPDATA%/AgentOps/sessions`, save a note automatically when cleared or compacted without one, and
 get the newest note plus the workspace's open plans when the next session starts. The Sessions view shows
 these records; Settings > Sessions turns the hooks off and removes them. Other hooks stay unchanged.
+
+## Bots, mistakes and the weekly review
+
+When Orca is installed, **Bots** shows one card per Orca bot with its open items, live sessions
+and newest journal line; Agent Ops calls Orca only with fixed read commands and caches the last
+answer so the view works while Orca is closed. **Mistakes** lists the mistakes agents log with
+`agent-ops.exe --mistake` (and proofs logged with `--proof`), grouped by cause, with recurring
+mistakes flagged. **Scorecard** compares each bot's week with the last one and shows a readiness
+badge; **Suggestions** lists repeated work that no skill covers yet. **Rules & skills** is a
+read-only catalog of every rule, skill and MCP server agents can load. Settings > Backup can save
+that folder and bot memory to a private GitHub repository you choose (see below). The logs live in the Agent data folder set in
+Settings > General.
+
+## Backup branch and restore
+
+The installed app backs up once a day to a branch of its own, `agent-ops-backup`, in the private
+repository set in **Settings > Backup**. The branch holds only backup commits: the Agent data folder
+(`agent-skills/`) as it was on disk, and each bot's memory under
+`agent-skills/bots/<bot>/memory-copy/`. It shares no history with your own branches; never merge it
+into one and never commit to it. The backup never changes your branch, staged files or working
+files, and never force pushes. Secrets, `.env` files, settings and transcripts are left out, and
+**Settings > Backup** lists every skipped file with the reason.
+
+A run that would take logs, rules or many files off the newest backup stops and asks first. The usual
+cause is a new PC that is not restored yet. To look at a backup or restore from it, get the branch
+into a new folder, which changes nothing in your own checkout:
+
+```powershell
+git clone -c core.autocrlf=false --single-branch --branch agent-ops-backup https://github.com/<owner>/<name>.git C:\backup-restore
+robocopy C:\backup-restore\agent-skills <your agent-skills folder> /S /XD memory-copy
+Copy-Item "C:\backup-restore\agent-skills\bots\<bot>\memory-copy\*" "$env:USERPROFILE\.orca\bots\<bot>\" -Recurse -Force
+```
+
+The second and third commands overwrite files with the same name, so look first whether yours are
+newer. robocopy's exit codes below 8 mean success. Delete the folder afterwards: it holds bot memory.
+
+**The backup branch is gone.** If someone deleted it on GitHub, the backup stops and says so. This PC
+still has its history: find the commit under `refs/agent-ops/backup-pushed` and push it back.
+
+```powershell
+git -C <your repository> for-each-ref refs/agent-ops
+git -C <your repository> push https://github.com/<owner>/<name>.git <commit>:refs/heads/agent-ops-backup
+```
+
+To begin again instead, click **Start a new backup branch** in **Settings > Backup**.
+
+## Orca plugin
+
+[`orca-plugin/`](orca-plugin/README.md) is an optional, read-only Agent Ops panel for Orca: bots
+that need you or are stuck, recent mistakes and items closed without proof, the newest plans and repository task lists, and
+which tools agents use. It reads the same `config.json` and logs as the app and changes nothing
+outside its own plugin storage. See its README to develop or load it.
 
 ## Development
 

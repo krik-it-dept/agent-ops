@@ -5,8 +5,8 @@ import { join } from 'node:path';
 export const TITLE_BAR_HEIGHT = 38;
 /** The app's background and text colours (src/renderer/styles/tokens.css). */
 const COLORS = {
-  light: { color: '#fafafa', symbolColor: '#262626' },
-  dark: { color: '#191919', symbolColor: '#dedede' },
+  light: { color: '#f0f0f2', symbolColor: '#262626' },
+  dark: { color: '#161618', symbolColor: '#ececef' },
 } as const;
 
 function colors() {
@@ -34,8 +34,16 @@ export function applyWindowTheme(
     });
 }
 
+/** Development tests only: make the window fully transparent, click-through and unfocused, so test runs do not
+ *  flash windows on the owner's screen. A packaged app ignores this. */
+export function hiddenForTests(packaged: boolean): boolean {
+  return !packaged && process.env.AGENT_OPS_TEST_HIDDEN_WINDOW === '1';
+}
+
 export function createWindow(packaged = true): BrowserWindow {
+  const hidden = hiddenForTests(packaged);
   const window = new BrowserWindow({
+    ...(hidden ? { opacity: 0, skipTaskbar: true } : {}),
     width: 1120,
     height: 760,
     minWidth: 640,
@@ -58,9 +66,13 @@ export function createWindow(packaged = true): BrowserWindow {
       nodeIntegration: false,
       webviewTag: false,
       spellcheck: false,
+      // Hidden test windows must keep painting.
+      backgroundThrottling: !hidden,
       devTools: !packaged,
     },
   });
+  // A see-through test window must not catch the owner's clicks.
+  if (hidden) window.setIgnoreMouseEvents(true);
   window.removeMenu();
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event) => event.preventDefault());
@@ -71,6 +83,8 @@ export function createWindow(packaged = true): BrowserWindow {
   window.webContents.on('will-attach-webview', (event) =>
     event.preventDefault(),
   );
-  window.once('ready-to-show', () => window.show());
+  window.once('ready-to-show', () =>
+    hidden ? window.showInactive() : window.show(),
+  );
   return window;
 }

@@ -1,7 +1,7 @@
+import { DataTable, useViewLayout } from '../components/ViewLayout';
 import { memo, useMemo, useState, type DragEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  archived,
   fold,
   milestoneOpen,
   needsAttention,
@@ -18,12 +18,14 @@ import {
   stepAgentMatches,
 } from '../agents';
 import { useLedger } from '../store';
+import type { Settings } from '../../shared/contracts';
 import {
   Empty,
   PlanActions,
   PlanLink,
   SourceLabel,
   Warning,
+  Chevron,
 } from '../components/ui';
 import { AgentBadge, AgentChain } from '../components/Agents';
 import { ActivityFeed } from './PlanPage';
@@ -76,7 +78,7 @@ export const PlanCard = memo(function PlanCard({
     <article
       className={`work-card${attention ? ' needs-attention' : ''}`}
       data-plan-key={key}
-      {...(drag
+      {...(drag && plan.source !== 'repo-task-list'
         ? {
             draggable: true,
             onDragStart: (event: DragEvent) => {
@@ -114,7 +116,7 @@ export const PlanCard = memo(function PlanCard({
           className="card-tasks-link"
           to={`/list?${new URLSearchParams({ plan: key, status: 'all' })}`}
         >
-          Tasks →
+          Tasks <Chevron dir="right" />
         </Link>
         <SegmentedProgress
           summary={taskSummary(plan.steps)}
@@ -126,6 +128,84 @@ export const PlanCard = memo(function PlanCard({
     </article>
   );
 });
+export function PlanTable({
+  plans,
+  label,
+  pin,
+  limit,
+}: {
+  limit?: number;
+  plans: DisplayPlan[];
+  label: string;
+  pin?: (p: DisplayPlan) => { pinned: boolean; toggle(): void };
+}) {
+  const columns = [
+    { label: 'Plan', sort: (p: DisplayPlan) => p.name },
+    { label: 'State', sort: (p: DisplayPlan) => stage(p.status) },
+    { label: 'Workspace', sort: (p: DisplayPlan) => placeLabel(p) },
+    { label: 'Next', sort: (p: DisplayPlan) => p.next },
+    { label: 'Milestone' },
+    { label: 'Agents' },
+    { label: 'Tasks' },
+    { label: 'Actions' },
+  ];
+  return (
+    <DataTable
+      label={label}
+      items={plans}
+      limit={limit}
+      columns={columns}
+      row={(plan) => {
+        const key = planKey(plan);
+        const current = plan.milestones.find(milestoneOpen);
+        const pinState = pin?.(plan);
+        return (
+          <tr key={key} data-plan-key={key}>
+            <th scope="row">
+              <PlanLink plan={plan} />
+              <Warning plan={plan} />
+            </th>
+            <td>
+              <PlanStatePicker plan={plan} showLabel />
+            </td>
+            <td>
+              {placeLabel(plan)} <SourceLabel plan={plan} />
+            </td>
+            <td>{plan.next || 'No next action recorded'}</td>
+            <td>
+              {current
+                ? `${current.id} · ${current.title}`
+                : 'No open milestone'}
+            </td>
+            <td>
+              <AgentChain plan={plan} />
+            </td>
+            <td>
+              <Link
+                className="card-tasks-link"
+                to={`/list?${new URLSearchParams({ plan: key, status: 'all' })}`}
+              >
+                Tasks <Chevron dir="right" />
+              </Link>
+              <SegmentedProgress
+                summary={taskSummary(plan.steps)}
+                label={`Task progress for ${plan.name}`}
+                detail
+              />
+            </td>
+            <td>
+              <div className="row">
+                {pinState && <PlanPinButton name={plan.name} {...pinState} />}
+                <PlanActions plan={plan} />
+              </div>
+            </td>
+          </tr>
+        );
+      }}
+    />
+  );
+}
+
 /** Agent workload as a table: every agent on one row each, no scrolling. */
 function AgentWorkloadTable({
   plans,
@@ -289,6 +369,28 @@ function StatusOverview({ plans }: { plans: DisplayPlan[] }) {
     </div>
   );
 }
+/** No Tasks folder and no shown workspace: nothing can be read yet. */
+export const noWorkspace = (settings: Settings) =>
+  !settings.tasksDir && !settings.projects.some((p) => p.enabled);
+export function NoWorkspace({ settings }: { settings: Settings }) {
+  return (
+    <Empty
+      title={
+        settings.projects.length
+          ? 'All workspace folders are hidden'
+          : 'Add a workspace to start'
+      }
+    >
+      <p>
+        Choose where your work lives, then keep every plan in one Tasks folder.
+      </p>
+      <Link className="button primary" to="/settings/projects">
+        Add workspace
+      </Link>{' '}
+      <Link to="/settings/general">Open settings</Link>
+    </Empty>
+  );
+}
 export function Overview({
   query,
   view = 'overview',
@@ -296,27 +398,20 @@ export function Overview({
   agent = '',
 }: {
   query: string;
-  view?: 'overview' | 'attention' | 'archive';
+  view?: 'overview' | 'attention';
   clear(): void;
   agent?: string;
 }) {
   const { snapshot, settings } = useLedger();
+  const { layout, switcher } = useViewLayout(view);
   const [search, setSearch] = useSearchParams();
   const navigate = useNavigate();
   const [morePlans, setMorePlans] = useState(false);
   const [moreActivity, setMoreActivity] = useState(false);
-  const all = useMemo(
-    () =>
-      snapshot && settings
-        ? snapshot.state.plans.filter(
-            (p) => archived(p, settings) === (view === 'archive'),
-          )
-        : [],
-    [snapshot, settings, view],
-  );
+  const all = snapshot?.state.plans;
   const plans = useMemo(
     () =>
-      all
+      (all ?? [])
         .filter(
           (p) =>
             (view !== 'attention' ||
@@ -334,30 +429,8 @@ export function Overview({
     [all, view, snapshot, query, agent],
   );
   if (!snapshot || !settings) return null;
-  if (
-    !all.length &&
-    view !== 'archive' &&
-    !settings.tasksDir &&
-    !settings.projects.some((p) => p.enabled)
-  )
-    return (
-      <Empty
-        title={
-          settings.projects.length
-            ? 'All workspace folders are hidden'
-            : 'Add a workspace to start'
-        }
-      >
-        <p>
-          Choose where your work lives, then keep every plan in one Tasks
-          folder.
-        </p>
-        <Link className="button primary" to="/settings/projects">
-          Add workspace
-        </Link>{' '}
-        <Link to="/settings/general">Open settings</Link>
-      </Empty>
-    );
+  if (!all?.length && noWorkspace(settings))
+    return <NoWorkspace settings={settings} />;
   const done = plans.filter((p) => stage(p.status) === 'Done').length;
   const attention = plans.filter((p) => needsAttention(p, snapshot)).length;
   const updated = plans.filter((p) => {
@@ -373,6 +446,7 @@ export function Overview({
   const active = plans.filter((p) => stage(p.status) !== 'Done');
   return (
     <div className="work-summary">
+      {switcher}
       {/* The plan count sits under the view title; this only offers the reset. */}
       {(query || agent) && (
         <div className="filter-notice" role="status">
@@ -383,37 +457,27 @@ export function Overview({
         </div>
       )}
       {!plans.length ? (
-        <Empty
-          title={
-            query || agent
-              ? 'No matching work'
-              : view === 'archive'
-                ? 'No archived plans'
-                : 'No active plan'
-          }
-        >
+        <Empty title={query || agent ? 'No matching work' : 'No plans'}>
           <p>
-            {view === 'archive'
-              ? 'Archive a plan from its actions menu to keep it here.'
-              : 'Plans appear here when an AI tool saves one to your Tasks folder.'}
+            Plans appear here when an AI tool saves one to your Tasks folder.
           </p>
         </Empty>
       ) : view !== 'overview' ? (
         <>
-          <p className="muted">
-            {view === 'archive'
-              ? 'Archived plans, kept for reference.'
-              : 'Plans needing your attention'}
-          </p>
-          <div className="plan-card-grid">
-            {plans.map((p) => (
-              <PlanCard
-                key={planKey(p)}
-                plan={p}
-                attention={view === 'attention'}
-              />
-            ))}
-          </div>
+          <p className="muted">Plans needing your attention</p>
+          {layout === 'table' ? (
+            <PlanTable plans={plans} label="Plans needing attention" />
+          ) : (
+            <div className="plan-card-grid">
+              {plans.map((p) => (
+                <PlanCard
+                  key={planKey(p)}
+                  plan={p}
+                  attention={view === 'attention'}
+                />
+              ))}
+            </div>
+          )}
         </>
       ) : (
         <>
@@ -450,7 +514,7 @@ export function Overview({
                 <Link
                   to={`/list?${new URLSearchParams({ ...Object.fromEntries(search), plan: 'all', status: 'all' })}`}
                 >
-                  View tasks →
+                  View tasks <Chevron dir="right" />
                 </Link>
               </div>
               <p className="muted">
@@ -469,17 +533,18 @@ export function Overview({
                 <Link
                   to={`/list?${new URLSearchParams({ ...Object.fromEntries(search), plan: 'all', status: 'doing' })}`}
                 >
-                  In progress tasks →
+                  In progress tasks <Chevron dir="right" />
                 </Link>
                 <Link
                   to={`/list?${new URLSearchParams({ ...Object.fromEntries(search), plan: 'all', status: 'blocked' })}`}
                 >
-                  Blocked tasks →
+                  Blocked tasks <Chevron dir="right" />
                 </Link>
                 {attention > 0 && (
                   <Link to={`/attention?${search}`}>
                     {plural(attention, 'plan')}{' '}
-                    {attention === 1 ? 'needs' : 'need'} attention →
+                    {attention === 1 ? 'needs' : 'need'} attention{' '}
+                    <Chevron dir="right" />
                   </Link>
                 )}
               </div>
@@ -487,22 +552,31 @@ export function Overview({
             <section className="summary-panel summary-focus summary-bounded">
               <div className="panel-heading">
                 <h2>Current work</h2>
-                <Link to={`/board?${search}`}>View all plans →</Link>
+                <Link to={`/board?${search}`}>
+                  View all plans <Chevron dir="right" />
+                </Link>
               </div>
               <p className="muted">
                 Active plans, with items needing attention first
               </p>
               <div className="summary-panel-body">
                 {active.length ? (
-                  active
-                    .slice(0, morePlans ? active.length : 3)
-                    .map((p) => (
-                      <PlanCard
-                        key={planKey(p)}
-                        plan={p}
-                        attention={needsAttention(p, snapshot)}
-                      />
-                    ))
+                  layout === 'table' ? (
+                    <PlanTable
+                      plans={active.slice(0, morePlans ? active.length : 3)}
+                      label="Current plans"
+                    />
+                  ) : (
+                    active
+                      .slice(0, morePlans ? active.length : 3)
+                      .map((p) => (
+                        <PlanCard
+                          key={planKey(p)}
+                          plan={p}
+                          attention={needsAttention(p, snapshot)}
+                        />
+                      ))
+                  )
                 ) : (
                   <p>All plans are complete</p>
                 )}
@@ -524,7 +598,9 @@ export function Overview({
             <section className="summary-panel summary-recent summary-bounded">
               <div className="panel-heading">
                 <h2>Recent activity</h2>
-                <Link to={`/timeline?${search}`}>View timeline →</Link>
+                <Link to={`/timeline?${search}`}>
+                  View timeline <Chevron dir="right" />
+                </Link>
               </div>
               <p className="muted">Recorded updates across matching plans</p>
               <div className="summary-panel-body">

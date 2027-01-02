@@ -29,11 +29,11 @@ test('Board: drag a plan to Done, Undo from the toast, refusals keep the card, k
     await navigate(page, '/board');
     const done = column(page, 'Done');
     const inProgress = column(page, 'In progress');
-    const search = card(page, 'studio/Ledger/Cải thiện tìm kiếm');
+    const search = card(page, 'studio/Ledger/Improve search');
     await expect(inProgress.locator(search)).toHaveCount(1);
     await expect(search).toHaveAttribute('draggable', 'true');
     // Done plans can be moved back to another state but have no Mark as Done.
-    const finished = card(page, 'studio/Ledger/Hoàn tất bản mẫu');
+    const finished = card(page, 'studio/Ledger/Finish the sample');
     await expect(done.locator(finished)).toHaveCount(1);
     await expect(finished).toHaveAttribute('draggable', 'true');
     await finished.locator('summary').click();
@@ -54,24 +54,22 @@ test('Board: drag a plan to Done, Undo from the toast, refusals keep the card, k
     await expect(done.locator(search)).toHaveCount(1);
     await expect(page.locator('.board-column.drop-target')).toHaveCount(0);
     const toast = page.locator('.toast');
-    await expect(toast).toContainText('Marked Cải thiện tìm kiếm Done');
+    await expect(toast).toContainText('Marked Improve search Done');
     await toast.getByRole('button', { name: 'Undo' }).click();
     await expect(inProgress.locator(search)).toHaveCount(1);
-    await expect(toast).toContainText(
-      'Cải thiện tìm kiếm is back to Implementing',
-    );
+    await expect(toast).toContainText('Improve search is back to Implementing');
 
     // Other columns write the matching Plan state, and Undo restores it.
     await drop(page, search, column(page, 'Review & test'));
     await expect(column(page, 'Review & test').locator(search)).toHaveCount(1);
     await expect(
-      search.getByLabel('Plan state for Cải thiện tìm kiếm'),
+      search.getByLabel('Plan state for Improve search'),
     ).toHaveValue('Reviewing');
     await toast.getByRole('button', { name: 'Undo' }).click();
     await expect(inProgress.locator(search)).toHaveCount(1);
 
     // A refusal is shown plainly and the card stays where it was.
-    const locked = card(page, 'studio/Services/Khắc phục đồng bộ');
+    const locked = card(page, 'studio/Services/Fix sync');
     const waiting = column(page, 'Waiting');
     await expect(waiting.locator(locked)).toHaveCount(1);
     await drop(page, locked, done);
@@ -115,7 +113,7 @@ test('Board: drag a plan to Done, Undo from the toast, refusals keep the card, k
     ).toHaveCount(0);
     await expect(
       actions.getByRole('button', { name: 'Archive', exact: true }),
-    ).toBeVisible();
+    ).toHaveCount(0);
 
     // Reduced motion: the toast appears without animation.
     await page.emulateMedia({ reducedMotion: 'reduce' });

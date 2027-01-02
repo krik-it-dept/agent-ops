@@ -44,7 +44,7 @@ export interface Plan {
   root: string;
   gh: string;
   name: string;
-  source: 'tasks' | 'legacy';
+  source: 'tasks' | 'legacy' | 'repo-task-list';
   workspace: string;
   file: string;
   owner: string;
@@ -113,7 +113,7 @@ export interface PlanMeta {
   root?: string;
   gh?: string;
   name?: string;
-  source?: 'tasks' | 'legacy';
+  source?: 'tasks' | 'legacy' | 'repo-task-list';
   workspace?: string;
   file?: string;
   mtime?: Date | string;

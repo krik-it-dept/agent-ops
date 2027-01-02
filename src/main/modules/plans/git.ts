@@ -3,10 +3,12 @@ import { join, normalize } from 'node:path';
 import { abortable, checkAbort, exists } from './io';
 import type { Repo } from './overview';
 
+/** `env` adds variables for this one git process only. */
 export type GitRunner = (
   dir: string,
   args: readonly string[],
   signal: AbortSignal,
+  env?: Readonly<Record<string, string>>,
 ) => Promise<string | Uint8Array>;
 export const GIT_TIMEOUT_MS = 5000;
 const cache = new Map<string, { at: number; gh: string }>();
@@ -30,7 +32,7 @@ const REPOSITORY_VARIABLES = [
   'GIT_CONFIG_COUNT',
 ];
 
-function gitEnvironment(): NodeJS.ProcessEnv {
+function gitEnvironment(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(process.env)) {
     const upper = key.toUpperCase();
@@ -41,27 +43,41 @@ function gitEnvironment(): NodeJS.ProcessEnv {
       continue;
     env[key] = value;
   }
-  return { ...env, GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' };
+  return {
+    ...env,
+    ...extra,
+    GIT_TERMINAL_PROMPT: '0',
+    GIT_OPTIONAL_LOCKS: '0',
+  };
 }
 
-export const defaultGit: GitRunner = (dir, args, signal) =>
-  new Promise((resolve, reject) => {
-    execFile(
-      'git',
-      ['-C', dir, ...args],
-      {
-        signal,
-        timeout: GIT_TIMEOUT_MS,
-        windowsHide: true,
-        maxBuffer: 1 << 20,
-        env: gitEnvironment(),
-      },
-      (error, stdout) => {
-        if (error) reject(error);
-        else resolve(stdout);
-      },
-    );
-  });
+/** A git runner whose output may be at most `maxBuffer` bytes; `env` adds variables. */
+export const gitRunner =
+  (
+    maxBuffer: number,
+    timeout = GIT_TIMEOUT_MS,
+    env: NodeJS.ProcessEnv = {},
+  ): GitRunner =>
+  (dir, args, signal, callEnv) =>
+    new Promise((resolve, reject) => {
+      execFile(
+        'git',
+        ['-C', dir, ...args],
+        {
+          signal,
+          timeout,
+          windowsHide: true,
+          maxBuffer,
+          env: gitEnvironment({ ...env, ...callEnv }),
+        },
+        (error, stdout) => {
+          if (error) reject(error);
+          else resolve(stdout);
+        },
+      );
+    });
+
+export const defaultGit: GitRunner = gitRunner(1 << 20);
 
 /** Every call, including a supplied runner, is bounded independently. */
 export async function runGit(
@@ -70,13 +86,16 @@ export async function runGit(
   args: readonly string[],
   signal?: AbortSignal,
   timeout = GIT_TIMEOUT_MS,
+  env?: Readonly<Record<string, string>>,
 ): Promise<string> {
   const bounded = AbortSignal.any([
     AbortSignal.timeout(timeout),
     ...(signal ? [signal] : []),
   ]);
   const output = await abortable(
-    Promise.resolve().then(() => runner(root, args, bounded)),
+    Promise.resolve().then(() =>
+      env ? runner(root, args, bounded, env) : runner(root, args, bounded),
+    ),
     bounded,
   );
   return typeof output === 'string'

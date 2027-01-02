@@ -161,11 +161,11 @@ describe('WorkspaceService', () => {
     expect((await ws.setEnabled(id, false)).ok).toBe(true);
     expect(ws.enabled()).toEqual([]);
     expect(
-      (await ws.edit(id, { enabled: true, name: '  Dự án web  ' })).ok,
+      (await ws.edit(id, { enabled: true, name: '  Web project  ' })).ok,
     ).toBe(true);
     expect(store.get().projects[0]).toMatchObject({
       enabled: true,
-      name: 'Dự án web',
+      name: 'Web project',
     });
     for (const bad of ['', ' ', 'x'.repeat(121), 'a\u0007b', 42]) {
       const r = await ws.edit(id, { name: bad });
@@ -229,8 +229,8 @@ describe('WorkspaceService', () => {
   });
 
   it('names are 1 to 120 UTF-8 bytes without control characters', () => {
-    expect(validProjectName('ễ'.repeat(40))).toBe(true);
-    expect(validProjectName('ễ'.repeat(41))).toBe(false);
+    expect(validProjectName('€'.repeat(40))).toBe(true);
+    expect(validProjectName('€'.repeat(41))).toBe(false);
     expect(validProjectName('tab\there')).toBe(false);
   });
 });

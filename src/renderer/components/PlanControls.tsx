@@ -16,6 +16,12 @@ export function PlanStatePicker({
   const [busy, setBusy] = useState(false);
   const change = usePlanStatus();
   const value = stage(plan.status);
+  if (plan.source === 'repo-task-list')
+    return showLabel ? (
+      <Status value={plan.status} />
+    ) : (
+      <Glyph value={plan.status} />
+    );
   return (
     <span
       className={`plan-state-picker${busy ? ' busy' : ''}`}

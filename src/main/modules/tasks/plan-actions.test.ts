@@ -18,16 +18,9 @@ import {
   read,
   tempDir,
 } from '../../lib/safe-io/test-helpers';
-import { SettingsStore, readConfig } from '../settings/config-store';
-import { defaultConfig } from '../settings/config';
+import { SettingsStore } from '../settings/config-store';
 import type { Result } from '../settings/result';
-import {
-  PlanActions,
-  archivedKeys,
-  isArchived,
-  planKey,
-  type PlanRef,
-} from './plan-actions';
+import { PlanActions, planKey, type PlanRef } from './plan-actions';
 
 const sha = (file: string) =>
   createHash('sha256').update(readFileSync(file)).digest('hex');
@@ -81,7 +74,7 @@ async function legacyFixture(): Promise<Fixture> {
 /** A plan in the Tasks folder. */
 async function tasksFixture(): Promise<Fixture> {
   const dir = tempDir();
-  const tasks = path.join(dir, 'Công việc');
+  const tasks = path.join(dir, 'Café work');
   const file = put(
     path.join(tasks, 'web', 'release-go-live.md'),
     'Owner: Lan\nStatus: Testing\n',
@@ -139,51 +132,6 @@ function withActions(
 function recycleBody(f: Fixture) {
   return { key: planKey(f.plan), revision: f.plan.revision, confirm: true };
 }
-
-describe('archive', () => {
-  it('records the owner choice in settings only', async () => {
-    const f = await legacyFixture();
-    const before = read(f.file);
-    for (const choice of [true, false]) {
-      const r = await f.actions.archive(planKey(f.plan), choice);
-      expect(r.ok).toBe(true);
-      expect(
-        (await readConfig(f.store.file)).planArchive[planKey(f.plan)],
-      ).toBe(choice);
-      expect(read(f.file)).toBe(before);
-    }
-    expect(code(await f.actions.archive('nope/x/y', true))).toBe('NOT_FOUND');
-    expect(code(await f.actions.archive(planKey(f.plan), 'yes'))).toBe(
-      'INVALID_REQUEST',
-    );
-  });
-
-  it('auto-archives Done plans unless the owner chose otherwise', () => {
-    const c = defaultConfig();
-    const done: PlanRef = {
-      project: 'p',
-      repo: 'r',
-      name: 'a',
-      status: 'Done',
-      revision: '',
-    };
-    const detail: PlanRef = { ...done, name: 'b', status: 'Done - shipped' };
-    const lower: PlanRef = { ...done, name: 'c', status: 'done' };
-    const busy: PlanRef = { ...done, name: 'd', status: 'Implementing' };
-    expect(isArchived(done, c)).toBe(false);
-    c.autoArchiveDone = true;
-    expect(archivedKeys([done, detail, lower, busy], c)).toEqual([
-      'p/r/a',
-      'p/r/b',
-    ]);
-    c.planArchive = { 'p/r/a': false, 'p/r/d': true };
-    expect(archivedKeys([done, detail, lower, busy], c)).toEqual([
-      'p/r/b',
-      'p/r/d',
-    ]);
-    expect(planKey({ repo: 'r', name: 'old' })).toBe('r/old');
-  });
-});
 
 describe('recycle a legacy plan', () => {
   it('moves only the confirmed, unchanged, configured file to the Recycle Bin', async () => {

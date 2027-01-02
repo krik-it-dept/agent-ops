@@ -5,6 +5,7 @@ import {
   writeFile,
   rm,
   readdir,
+  rename,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,6 +13,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { collectOverview, parsePlan } from '../plans';
 import { FileOverviewCache } from './cache';
 import { LedgerService } from './service';
+import { PlanWatcher } from './watch';
 import {
   emptyOverview,
   type LedgerConfiguration,
@@ -19,6 +21,7 @@ import {
   type Collector,
 } from './types';
 
+const watchIntervalMs = 40;
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
@@ -41,7 +44,7 @@ function service(
 ) {
   const ledger = new LedgerService(
     { version: 'v1.0.0', configuration, collect, cache, ...extra },
-    { intervalMs: 40, debounceMs: 10 },
+    { intervalMs: watchIntervalMs, debounceMs: 10 },
   );
   cleanups.push(() => ledger.stop());
   return ledger;
@@ -49,9 +52,10 @@ function service(
 describe('ledger publication, cancellation and filesystem reconciliation', () => {
   it('expires working runs without a file change or manual refresh', async () => {
     const root = await fixture();
+    vi.useFakeTimers();
     let now = new Date('2026-11-11T00:00:00Z');
     const collect = vi.fn<Collector>(async () => {
-      const out = await collectOverview({ tasksDir: root });
+      const out = emptyOverview(now);
       out.plans = [
         {
           ...parsePlan('- [doing] work\n', {
@@ -88,19 +92,19 @@ describe('ledger publication, cancellation and filesystem reconciliation', () =>
     await ledger.start();
     const generation = ledger.getState().generation;
     now = new Date(now.getTime() + 12 * 60 * 60 * 1000 + 1);
-    await vi.waitFor(() =>
-      expect(ledger.getState().state.plans[0]?.runs?.[0]?.active).toBe(false),
-    );
+    await vi.advanceTimersByTimeAsync(watchIntervalMs);
+    expect(ledger.getState().state.plans[0]?.runs?.[0]?.active).toBe(false);
     expect(ledger.getState().generation).toBe(generation + 1);
     expect(collect).toHaveBeenCalledOnce();
     expect(changed).toHaveBeenCalledTimes(2);
   });
   it('keeps a run working until the 12 hour window passes, then drops it once, and stops after stop()', async () => {
     const root = await fixture();
+    vi.useFakeTimers();
     const start = new Date('2026-11-11T00:00:00Z');
     let now = start;
     const collect = vi.fn<Collector>(async () => {
-      const out = await collectOverview({ tasksDir: root });
+      const out = emptyOverview(now);
       out.plans = [
         {
           ...parsePlan('- [doing] work\n', {
@@ -140,25 +144,27 @@ describe('ledger publication, cancellation and filesystem reconciliation', () =>
     const before = published();
     // Exactly at the window edge a run is still working.
     now = new Date(start.getTime() + 12 * 3_600_000);
-    await new Promise((resolve) => setTimeout(resolve, 150));
+    await vi.advanceTimersByTimeAsync(watchIntervalMs);
     expect(active()).toEqual([true, true]);
     expect(published()).toBe(before);
     // One millisecond later the first run expires, with no file change or refresh.
     now = new Date(start.getTime() + 12 * 3_600_000 + 1);
-    await vi.waitFor(() => expect(active()).toEqual([false, true]));
+    await vi.advanceTimersByTimeAsync(watchIntervalMs);
+    expect(active()).toEqual([false, true]);
     expect(published()).toBe(before + 1);
     // The next expiry is an hour later; nothing is published in between.
-    await new Promise((resolve) => setTimeout(resolve, 150));
+    await vi.advanceTimersByTimeAsync(watchIntervalMs);
     expect(published()).toBe(before + 1);
     now = new Date(start.getTime() + 13 * 3_600_000 + 1);
-    await vi.waitFor(() => expect(active()).toEqual([false, false]));
+    await vi.advanceTimersByTimeAsync(watchIntervalMs);
+    expect(active()).toEqual([false, false]);
     expect(published()).toBe(before + 2);
     expect(collect).toHaveBeenCalledOnce();
     // After stop the check no longer runs.
     await ledger.stop();
     const count = changed.mock.calls.length;
     now = new Date(start.getTime() + 48 * 3_600_000);
-    await new Promise((resolve) => setTimeout(resolve, 150));
+    await vi.advanceTimersByTimeAsync(watchIntervalMs);
     expect(changed).toHaveBeenCalledTimes(count);
   });
   it('starts empty without polling/collecting and never mutates sources', async () => {
@@ -278,28 +284,51 @@ describe('ledger publication, cancellation and filesystem reconciliation', () =>
     const root = await fixture();
     const tasks = join(root, 'Tasks');
     const config = { projects: [], tasksDir: tasks };
+    vi.useFakeTimers();
     const collect = vi.fn<Collector>((c, signal) =>
       collectOverview(c, { signal }),
     );
-    const ledger = service(async () => config, collect);
-    await ledger.start();
-    await mkdir(join(tasks, 'team'), { recursive: true });
-    const file = join(tasks, 'team', 'plan.md');
-    await writeFile(file, 'Status: Testing\n- [doing] Read me\n');
-    await vi.waitFor(() =>
-      expect(ledger.getState().state.plans).toHaveLength(1),
+    const ledger = new LedgerService(
+      {
+        version: 'v1.0.0',
+        configuration: async () => config,
+        collect,
+        cache: memoryCache(),
+      },
+      { intervalMs: watchIntervalMs, debounceMs: 60_000 },
     );
-    await writeFile(file, 'Status: Done\n- [done] Read me\n');
-    await vi.waitFor(() =>
-      expect(ledger.getState().state.plans[0]?.status).toBe('Done'),
-    );
-    await rm(file);
-    await vi.waitFor(() =>
-      expect(ledger.getState().state.plans).toHaveLength(0),
-    );
-    const count = collect.mock.calls.length;
-    await new Promise((resolve) => setTimeout(resolve, 180));
-    expect(collect.mock.calls.length).toBe(count);
+    cleanups.push(() => ledger.stop());
+    const reconcile = vi.spyOn(PlanWatcher.prototype, 'reconcile');
+    const poll = async () => {
+      reconcile.mockClear();
+      await vi.advanceTimersByTimeAsync(watchIntervalMs);
+      expect(reconcile).toHaveBeenCalledOnce();
+      await reconcile.mock.results[0]!.value;
+      await ledger.settled();
+    };
+    try {
+      await ledger.start();
+      await mkdir(join(tasks, 'team'), { recursive: true });
+      const file = join(tasks, 'team', 'plan.md');
+      await writeFile(file, 'Status: Testing\n- [doing] Read me\n');
+      await poll();
+      expect(ledger.getState().state.plans).toHaveLength(1);
+      await writeFile(file, 'Status: Done\n- [done] Read me\n');
+      await poll();
+      expect(ledger.getState().state.plans[0]?.status).toBe('Done');
+      const renamed = join(tasks, 'team', 'renamed.md');
+      await rename(file, renamed);
+      await poll();
+      expect(ledger.getState().state.plans[0]?.name).toBe('renamed');
+      await rm(renamed);
+      await poll();
+      expect(ledger.getState().state.plans).toHaveLength(0);
+      const count = collect.mock.calls.length;
+      await poll();
+      expect(collect).toHaveBeenCalledTimes(count);
+    } finally {
+      reconcile.mockRestore();
+    }
   });
   it('reports an activity/cache write failure while preserving a readable fresh overview', async () => {
     const root = await fixture();

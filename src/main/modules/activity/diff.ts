@@ -347,7 +347,7 @@ export function runEvents(
       kind = r.event === 'blocked' ? 'run-blocked' : 'run-finished';
     else if (!was && !ended(r.event)) kind = 'run-started';
     if (kind)
-      out.push(event(p, ts, kind, r.step || 'Cả plan', r.result, r.agent));
+      out.push(event(p, ts, kind, r.step || 'Whole plan', r.result, r.agent));
   }
   return out;
 }
@@ -371,9 +371,9 @@ export function diff(
     }
     const o = old[k];
     if (!o) {
-      add(p, 'new', 'Mở plan mới', p.status);
+      add(p, 'new', 'New plan', p.status);
       if (stage(p.status).toLowerCase() === 'waiting for owner')
-        add(p, 'waiting', 'Cần bạn xử lý', p.status);
+        add(p, 'waiting', 'Needs you', p.status);
       for (const s of p.steps ?? [])
         if (s.status === 'blocked') add(p, 'blocked', s.text);
       for (const q of p.questions ?? []) if (q.open) add(p, 'question', q.ask);
@@ -384,7 +384,7 @@ export function diff(
     if (stage(o.status) !== stage(p.status)) {
       add(p, 'status', `${stage(o.status)} → ${stage(p.status)}`, p.status);
       if (p.status.toLowerCase().startsWith('waiting for owner'))
-        add(p, 'waiting', 'Cần bạn xử lý', p.status);
+        add(p, 'waiting', 'Needs you', p.status);
     }
     const oldGroups = stepGroups(o);
     for (const [group, steps] of stepGroups(p)) {
@@ -418,7 +418,7 @@ export function diff(
   }
   for (const [k, o] of Object.entries(old)) {
     if (!(k in cur) && !movedAway.has(k))
-      out.push(event(o, ts, 'closed', 'Đóng plan'));
+      out.push(event(o, ts, 'closed', 'Plan closed'));
   }
   return out
     .map((e, i) => [e, i] as const)
@@ -480,7 +480,7 @@ export function staleEvents(
       p,
       now.toISOString(),
       'stale',
-      `Đứng im ${minutes} phút khi đang ${stage(p.status)}`,
+      `Idle for ${minutes} min while ${stage(p.status)}`,
       '',
       'Agent Ops',
     );

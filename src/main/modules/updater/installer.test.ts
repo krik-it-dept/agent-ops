@@ -89,7 +89,7 @@ describe('packaging contracts', () => {
     expect(start).toBeGreaterThan(-1);
     const check = script.slice(start, script.indexOf('!macroend', start));
     expect(check).toContain(
-      'stop -Executable "$INSTDIR\\${APP_EXECUTABLE_FILENAME}"',
+      'stop -Executable "$INSTDIR\\${APP_EXECUTABLE_FILENAME}|$INSTDIR\\${AO_START_FILE}"',
     );
     expect(check).toMatch(/\$\{If\} \$aoCode != "0"[\s\S]*Quit/);
     // Only the fixed helper runs, with -File; no inline PowerShell, no name-only kill.

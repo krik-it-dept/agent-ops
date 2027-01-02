@@ -61,7 +61,7 @@ test('report command records a run while the app runs, prints to pipes and the w
   await mkdir(join(tasks, 'ws'), { recursive: true });
   await mkdir(data);
   const planText =
-    'Agent: Claude\nStatus: Implementing\n## M1: Build\n- [doing] Đọc báo cáo của agent <!-- Executors: Codex -->\n';
+    'Agent: Claude\nStatus: Implementing\n## M1: Build\n- [doing] Read the agent report <!-- Executors: Codex -->\n';
   await writeFile(plan, planText);
   await writeFile(
     join(data, 'config.json'),
@@ -156,7 +156,7 @@ test('report command records a run while the app runs, prints to pipes and the w
         role: 'executor',
         event: 'start',
         active: true,
-        step: { line: 4, text: 'Đọc báo cáo của agent', milestone: 'M1' },
+        step: { line: 4, text: 'Read the agent report', milestone: 'M1' },
       });
 
     const refused = await report(env, [
@@ -185,7 +185,7 @@ test('report command records a run while the app runs, prints to pipes and the w
       '--event',
       'done',
       '--result',
-      'Đã xong: 12 bài kiểm thử qua, commit abc123',
+      'Done: 12 tests passed, commit abc123',
     ]);
     expect([done.code, lastLine(done.stdout), done.stderr]).toEqual([
       0,
@@ -197,7 +197,7 @@ test('report command records a run while the app runs, prints to pipes and the w
       .toMatchObject({
         event: 'done',
         active: false,
-        result: 'Đã xong: 12 bài kiểm thử qua, commit abc123',
+        result: 'Done: 12 tests passed, commit abc123',
       });
 
     // Report mode opened no window and left the first instance and the plan alone.

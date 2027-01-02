@@ -2,7 +2,16 @@ import { defineConfig } from 'electron-vite';
 
 export default defineConfig(({ command }) => ({
   main: {
-    build: { rollupOptions: { output: { entryFileNames: 'index.cjs' } } },
+    build: {
+      rollupOptions: {
+        // cli is command mode: plain Node, without Electron (src/main/cli.ts).
+        input: { index: 'src/main/index.ts', cli: 'src/main/cli.ts' },
+        output: {
+          entryFileNames: '[name].cjs',
+          chunkFileNames: '[name]-[hash].js',
+        },
+      },
+    },
   },
   preload: {
     build: {

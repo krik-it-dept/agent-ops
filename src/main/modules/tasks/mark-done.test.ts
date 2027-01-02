@@ -58,11 +58,11 @@ describe('Status line replacement', () => {
     );
   });
 
-  it('keeps Vietnamese text, detail spacing and the line around the value', () => {
+  it('keeps accented text, detail spacing and the line around the value', () => {
     const text =
-      'Mục tiêu: Tìm đúng việc\nStatus:   Waiting for owner - Chờ duyệt nội dung   \nTiếp theo: kiểm tra\n';
+      'Aim: Find the right work\nStatus:   Waiting for owner - Content awaiting review   \nNext: check\n';
     expect(markText(text)!.toString()).toBe(
-      'Mục tiêu: Tìm đúng việc\nStatus:   Done   \nTiếp theo: kiểm tra\n',
+      'Aim: Find the right work\nStatus:   Done   \nNext: check\n',
     );
     expect(markText('  status:Implementing\n')!.toString()).toBe(
       '  status:Done\n',
@@ -136,9 +136,9 @@ describe('Status line replacement', () => {
   it('preserves mixed endings and a missing final newline', () => {
     expect(
       markText(
-        '\ufeffGoal: Việt Nam  \r\nStatus:\tTesting \nNext: x\r\nTail',
+        '\ufeffGoal: Café  \r\nStatus:\tTesting \nNext: x\r\nTail',
       )!.toString(),
-    ).toBe('\ufeffGoal: Việt Nam  \r\nStatus:\tDone \nNext: x\r\nTail');
+    ).toBe('\ufeffGoal: Café  \r\nStatus:\tDone \nNext: x\r\nTail');
     expect(markText('Status: Testing')!.toString()).toBe('Status: Done');
   });
 });
@@ -159,10 +159,10 @@ interface Fixture {
 async function tasksFixture(
   text:
     | string
-    | Buffer = 'Owner: Lan\r\nStatus: Testing - Kiểm tra lần cuối\r\nGoal: Phát hành\r\n',
+    | Buffer = 'Owner: Lan\r\nStatus: Testing - Final check\r\nGoal: Release\r\n',
 ): Promise<Fixture> {
   const dir = tempDir();
-  const tasks = path.join(dir, 'Công việc');
+  const tasks = path.join(dir, 'Café work');
   const file = put(path.join(tasks, 'web', 'release-go-live.md'), text);
   const data = path.join(dir, 'data');
   const store = new SettingsStore({ dataDir: data });
@@ -258,7 +258,7 @@ const body = (f: Fixture) => ({
 describe('owner-selected Plan state', () => {
   it('changes only Status, keeps a backup and undoes the exact bytes', async () => {
     const original =
-      '\ufeffGoal: Giữ nguyên\r\nStatus: Testing - CI  \r\n## M1: Work\r\n- [doing] Keep this\r\n';
+      '\ufeffGoal: Keep as is\r\nStatus: Testing - CI  \r\n## M1: Work\r\n- [doing] Keep this\r\n';
     const f = await tasksFixture(original);
     const result = await f.marker.setStatus({
       ...body(f),
@@ -444,12 +444,12 @@ describe('mark a plan Done', () => {
     if (!r.ok) return;
     const after = readFileSync(f.file);
     expect(after.toString()).toBe(
-      'Owner: Lan\r\nStatus: Done\r\nGoal: Phát hành\r\n',
+      'Owner: Lan\r\nStatus: Done\r\nGoal: Release\r\n',
     );
     expect(r.value).toMatchObject({
       changed: true,
       status: 'Done',
-      previous: 'Testing - Kiểm tra lần cuối',
+      previous: 'Testing - Final check',
       revision: sha(after),
     });
     expect(r.value.undo?.token).toMatch(/^[a-f0-9]{32}$/);
@@ -467,7 +467,7 @@ describe('mark a plan Done', () => {
     expect(f.recorded).toHaveLength(1);
     expect(f.recorded[0]).toMatchObject({
       key: 'tasks/web/release-go-live',
-      previous: 'Testing - Kiểm tra lần cuối',
+      previous: 'Testing - Final check',
     });
     expect(f.changed()).toBe(1);
     // No temporary file is left beside the plan.
@@ -717,7 +717,7 @@ describe('undo Mark as Done', () => {
     expect(code(u)).toBe('ok');
     expect(u.ok && u.value).toEqual({
       key: 'tasks/web/release-go-live',
-      status: 'Testing - Kiểm tra lần cuối',
+      status: 'Testing - Final check',
       revision: sha(before),
     });
     expect(readFileSync(f.file)).toEqual(before);
@@ -752,7 +752,7 @@ describe('undo Mark as Done', () => {
     const r = await f.marker.markDone(body(f));
     if (!r.ok) throw new Error(r.error.message);
     const edited =
-      'Owner: Lan\r\nStatus: Done\r\nGoal: Phát hành\r\n- [done] x\r\n';
+      'Owner: Lan\r\nStatus: Done\r\nGoal: Release\r\n- [done] x\r\n';
     writeFileSync(f.file, edited);
     const u = await f.marker.undo({
       key: planKey(f.plan),

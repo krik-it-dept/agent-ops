@@ -20,7 +20,8 @@
 ;     app's first successful start (src/main/modules/updater/legacy-move.ts);
 ;   - the stock "app is running" check is replaced (customCheckAppRunning, also in
 ;     the uninstaller): only processes whose image is exactly this install's
-;     agent-ops.exe are stopped, and a failure stops setup;
+;     agent-ops-app.exe or agent-ops.exe (the start file; the whole program in
+;     v1.4.1 and earlier) are stopped, and a failure stops setup;
 ;   - registers the agent-ops: protocol and the notification AppUserModelID.
 ; Uninstall (not during an update):
 ;   - refuses an unexpected install folder or one with links inside;
@@ -91,11 +92,13 @@ Var aoOut
   !endif
 !macroend
 
+!define AO_START_FILE "agent-ops.exe"
+
 ; Replaces electron-builder's checker (installer and uninstaller): stop only this
 ; install's exact executable, by file identity, and stop setup if that fails.
 !macro customCheckAppRunning
   !insertmacro aoExtractHelper
-  !insertmacro aoRunHelper `stop -Executable "$INSTDIR\${APP_EXECUTABLE_FILENAME}"`
+  !insertmacro aoRunHelper `stop -Executable "$INSTDIR\${APP_EXECUTABLE_FILENAME}|$INSTDIR\${AO_START_FILE}"`
   ${If} $aoCode != "0"
     MessageBox MB_OK|MB_ICONSTOP "Agent Ops is running and could not be closed safely.$\r$\n$\r$\nClose Agent Ops (also in the notification area) and try again.$\r$\n$\r$\n$aoOut" /SD IDOK
     Quit
@@ -145,7 +148,7 @@ Var aoOut
   ${EndIf}
   WriteRegStr HKCU "${AO_PROTOCOL_KEY}" "" "URL:Agent Ops"
   WriteRegStr HKCU "${AO_PROTOCOL_KEY}" "URL Protocol" ""
-  WriteRegStr HKCU "${AO_PROTOCOL_KEY}\shell\open\command" "" '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" --activate "%1"'
+  WriteRegStr HKCU "${AO_PROTOCOL_KEY}\shell\open\command" "" '"$INSTDIR\${AO_START_FILE}" --activate "%1"'
   WriteRegStr HKCU "${AO_AUMID_KEY}" "DisplayName" "Agent Ops"
   WriteRegStr HKCU "${AO_AUMID_KEY}" "IconUri" "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
 !macroend

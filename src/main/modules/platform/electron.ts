@@ -44,6 +44,7 @@ import {
   type TrayCounts,
   type TrayPort,
 } from './tray';
+import { startFile } from '../../program';
 import { createWindowController } from './window';
 import {
   closeOwnedDialog,
@@ -238,7 +239,7 @@ export function createPlatformServices(options: ElectronPlatformOptions) {
   const policy: RegistrationPolicy = options.policy ?? {
     platform: process.platform,
     development: !app.isPackaged,
-    executable: process.execPath,
+    executable: startFile(process.execPath),
     installedRoot:
       options.installedRoot ??
       (process.env.LOCALAPPDATA

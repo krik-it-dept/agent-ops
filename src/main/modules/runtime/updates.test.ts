@@ -65,14 +65,18 @@ describe('updater and uninstall composition ports', () => {
       localAppData: 'C:\\Users\\test\\AppData\\Local',
       dataDir: 'C:\\Users\\test\\AppData\\Local\\AgentOps',
       executable:
-        'C:\\Users\\test\\AppData\\Local\\Programs\\AgentOps\\agent-ops.exe',
+        'C:\\Users\\test\\AppData\\Local\\Programs\\AgentOps\\agent-ops-app.exe',
     };
     expect(installedRuntime(scope)).toBe(true);
     for (const change of [
       { packaged: false },
       { overridden: true },
       { dataDir: 'D:\\test' },
-      { executable: 'D:\\download\\agent-ops.exe' },
+      { executable: 'D:\\download\\agent-ops-app.exe' },
+      {
+        executable:
+          'C:\\Users\\test\\AppData\\Local\\Programs\\AgentOps\\agent-ops.exe',
+      },
     ]) {
       expect(installedRuntime({ ...scope, ...change })).toBe(false);
       expect(() => requireCleanupScope({ ...scope, ...change })).toThrow();

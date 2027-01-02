@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
+import { buildLauncher } from './launcher.mjs';
 import { packageVersion, releaseVersion } from './version.mjs';
 
 const root = resolve(import.meta.dirname, '..', '..');
@@ -23,6 +24,13 @@ if (!existsSync(join(root, 'out', 'main', 'index.cjs'))) {
 let version;
 try {
   version = releaseVersion(packageVersion(root), process.env);
+} catch (error) {
+  console.error(error.message);
+  process.exit(1);
+}
+
+try {
+  buildLauncher(root);
 } catch (error) {
   console.error(error.message);
   process.exit(1);

@@ -276,7 +276,6 @@ export class LedgerService {
       projects,
       warnings: [...new Set(warnings)],
       crash: null,
-      planArchive: this.config.planArchive ?? null,
     });
   }
   /** record logs an activity entry the app caused and publishes the new state. */

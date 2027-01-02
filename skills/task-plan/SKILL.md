@@ -1,7 +1,7 @@
 ---
 name: task-plan
-description: Create, update, reorganise or close the owner's task plan files in the Agent Ops Tasks folder. Use when the owner says "/task-plan", "update tiến độ", "cập nhật plan", when substantial work starts (several PRs or sessions, over about an hour, or owner decisions along the way), when its stage, steps, decisions, questions or milestones change, or to convert an old-format plan. Arguments: none (bring the plan up to date), `migrate` (rewrite an old plan into the current format), `close` (finish a plan).
-agent-ops-skill: 6
+description: Create, update, reorganise or close the owner's task plan files in the Agent Ops Tasks folder. Use when the owner says "/task-plan", "update progress", "update the plan", "update tiến độ", "cập nhật plan", when substantial work starts (several PRs or sessions, over about an hour, or owner decisions along the way), when its stage, steps, decisions, questions or milestones change, or to convert an old-format plan. Arguments: none (bring the plan up to date), `migrate` (rewrite an old plan into the current format), `close` (finish a plan).
+agent-ops-skill: 7
 ---
 
 # Task plan
